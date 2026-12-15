@@ -578,7 +578,8 @@
         const p = progressOf(cur);
         const ci = state.book ? Math.max(0, lastAbove(state.chapters, readLine() + 40)) : 0;
         const nch = state.book ? state.book.chapters.length : cur.chapters;
-        $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}">${coverHTML(cur, 'lg')}<div class="hero-i">` +
+        // The cover is shown big, over a blurred, enlarged copy of itself that tints the card.
+        $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}"><div class="hero-bg" aria-hidden="true">${coverHTML(cur)}</div>${coverHTML(cur, 'lg')}<div class="hero-i">` +
           `<div class="hero-k">Continue reading</div><div class="hero-t">${esc(cur.title)}</div>` +
           (cur.author ? `<div class="hero-a">${esc(cur.author)}</div>` : '') +
           `<div class="hero-p"><div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div><span>${progressLine(cur, p)}</span></div>` +
@@ -593,7 +594,7 @@
           `<div class="tile-c">${coverHTML(b)}${p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ''}</div>` +
           `<div class="tile-t">${esc(b.title)}</div>` +
           `<div class="tile-m"><span>${cur && b.id === cur.id ? 'Reading' : progressLine(b, p)}</span><button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></div></li>`;
-      }).join('') + `<li class="tile add" id="tileAdd"><div class="tile-c"><div class="cover addc"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add book</span></div></div></li>`;
+      }).join('') + `<li class="addrow" id="tileAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a book</li>`;
       $('libSample').hidden = all.some((b) => b.id === 'sample');
       $('libNote').textContent = idb ? 'Books and covers are stored on this device and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';
     });

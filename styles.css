@@ -417,3 +417,24 @@ body.dragging #dropzone { display: grid; }
 /* An uploaded cover is shown as it is: no spine line, gloss or edge. */
 .cover.img { border-radius: 6px; background: none; }
 .cover.img::before, .cover.img::after { content: none; }
+
+/* ---- Covers first (v2): big hero cover over its own glow, two-across shelf ---- */
+.hero { overflow: hidden; isolation: isolate; gap: 18px; padding: 18px; background: var(--panel2); }
+.hero-bg { position: absolute; inset: -30%; z-index: -1; filter: blur(34px) saturate(1.3); opacity: .55; transform: scale(1.1); pointer-events: none; }
+.hero-bg .cover { position: absolute; inset: 0; width: 100%; aspect-ratio: auto; height: 100%; border-radius: 0; box-shadow: none; }
+.hero-bg .cover::before, .hero-bg .cover::after, .hero-bg .g { display: none; }
+.hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--panel2) 10%, transparent), color-mix(in srgb, var(--panel2) 70%, transparent) 55%); }
+.cover.lg { width: 132px; box-shadow: 0 2px 3px rgba(0,0,0,.25), 0 16px 34px -8px rgba(0,0,0,.6); }
+.hero-i { padding-top: 4px; }
+.hero-t { font-size: 20px; -webkit-line-clamp: 3; }
+
+.shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
+@media (min-width: 560px) { .shelf { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 760px) { .shelf { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tile.cur .tile-c .cover { outline: none; }
+.tile-t { font-size: 14.5px; margin-top: 11px; }
+.tile-m span { font-size: 12.5px; }
+.addrow { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 54px; border: 1.5px dashed var(--faint); border-radius: 14px; color: var(--dim); font-size: 15px; font-weight: 500; cursor: pointer; }
+.addrow svg { width: 20px; height: 20px; }
+.addrow:active { background: var(--panel2); }
+.cover.sm { width: 64px; }
