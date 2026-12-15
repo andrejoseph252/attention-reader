@@ -1,1 +1,9 @@
-{ "name": "attention-reader", "private": true, "type": "commonjs", "scripts": { "test": "node --test test/parser.test.js" } }
+{
+  "name": "codeshape-reader",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "sample": "node tools/build-sample.js",
+    "test": "node tools/build-sample.js --check && node --test test/parser.test.js"
+  }
+}

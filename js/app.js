@@ -1,0 +1,576 @@
+/* Codeshape Reader: library, rendering, navigation, settings, search, pins. */
+(function () {
+  'use strict';
+  const CS = window.CS;
+  const { kv } = CS;
+  const $ = (id) => document.getElementById(id);
+  const html = document.documentElement;
+  const WPM = 230;
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const X_ICON = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  const CHEV = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
+
+  /* ================= Settings ================= */
+  const DEFAULTS = { theme: 'oled', mode: 'codeshape', font: 'serif', hl: 'full', fs: 18, lh: 1.6, indent: 16, gap: 1.1 };
+  const S = Object.assign({}, DEFAULTS, kv.get('cs:settings', {}));
+  const THEME_BG = { oled: '#000000', slate: '#141518', sepia: '#F6F1E7', day: '#FFFFFF' };
+  const SEGS = [
+    ['mode', 'Reading mode', [['codeshape', 'Codeshape'], ['scan', 'Soft scan'], ['prose', 'Prose']]],
+    ['font', 'Font', [['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']]],
+    ['hl', 'Highlights', [['full', 'Color'], ['subtle', 'Muted'], ['mono', 'Bold only']]],
+  ];
+  const THEMES = [['oled', 'OLED', '#000', '#E5E5EA'], ['sepia', 'Sepia', '#F6F1E7', '#24211C'], ['day', 'Daylight', '#fff', '#1C1C1E'], ['slate', 'Slate', '#141518', '#B9BCC4']];
+  const SLIDERS = [
+    ['fs', 'Font size', 15, 24, 0.5, (v) => v + 'px'],
+    ['lh', 'Line height', 1.35, 1.85, 0.05, (v) => (+v).toFixed(2)],
+    ['indent', 'Clause indent', 10, 24, 1, (v) => v + 'px'],
+    ['gap', 'Thought-group spacing', 0.3, 2.4, 0.1, (v) => (+v).toFixed(1) + 'em'],
+  ];
+
+  function applySettings(keepPlace) {
+    const anchor = keepPlace && state.book ? topClause() : -1;
+    html.dataset.theme = S.theme; html.dataset.mode = S.mode; html.dataset.font = S.font; html.dataset.hl = S.hl;
+    html.style.setProperty('--fs', S.fs + 'px');
+    html.style.setProperty('--lh', S.lh);
+    html.style.setProperty('--indent', S.indent + 'px');
+    html.style.setProperty('--gap', S.gap + 'em');
+    document.querySelector('meta[name="theme-color"]').content = THEME_BG[S.theme];
+    kv.set('cs:settings', S);
+    if (anchor >= 0) scrollToClause(anchor, { block: 'start', smooth: false });
+  }
+
+  function buildAa() {
+    let h = '';
+    for (const [key, label, opts] of SEGS) {
+      h += `<h3>${label}</h3><div class="seg" data-key="${key}">` + opts.map(([v, t]) => `<button data-v="${v}" class="${S[key] === v ? 'on' : ''}">${t}</button>`).join('') + '</div>';
+    }
+    h += '<h3>Theme</h3><div class="themes">' + THEMES.map(([v, t, bg, fg]) =>
+      `<button data-theme-v="${v}" class="${S.theme === v ? 'on' : ''}"><i style="background:${bg};color:${fg};border:.5px solid rgba(128,128,128,.35)">Aa</i>${t}</button>`).join('') + '</div>';
+    h += '<h3>Layout</h3>' + SLIDERS.map(([k, t, min, max, step, fmt]) =>
+      `<div class="slider"><label for="sl-${k}">${t}</label><output id="out-${k}">${fmt(S[k])}</output><input type="range" id="sl-${k}" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"></div>`).join('');
+    h += `<div class="legend"><div class="tg">${CS.inline('The text did NOT say so,')}<blockquote><p class="cl">${CS.inline('but IF you read it in 185 C.E. (Mark 8:27–33),')}</p><blockquote><p class="cl">${CS.inline('you would never miss the turn.')}</p></blockquote></blockquote></div></div>`;
+    h += '<div class="row" style="margin-top:14px"><button class="btn small" id="btnReset">Reset to defaults</button></div>';
+    $('aaBody').innerHTML = h;
+  }
+  $('aaBody').addEventListener('click', (e) => {
+    const seg = e.target.closest('.seg button');
+    if (seg) { const key = seg.parentElement.dataset.key; S[key] = seg.dataset.v; seg.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === seg)); applySettings(true); return; }
+    const th = e.target.closest('[data-theme-v]');
+    if (th) { S.theme = th.dataset.themeV; document.querySelectorAll('[data-theme-v]').forEach((b) => b.classList.toggle('on', b === th)); applySettings(false); return; }
+    if (e.target.id === 'btnReset') { Object.assign(S, DEFAULTS); applySettings(true); buildAa(); }
+  });
+  $('aaBody').addEventListener('input', (e) => {
+    const k = e.target.dataset.k; if (!k) return;
+    S[k] = +e.target.value;
+    $('out-' + k).textContent = SLIDERS.find((s) => s[0] === k)[5](S[k]);
+    applySettings(true);
+  });
+
+  /* ================= State ================= */
+  const state = {
+    book: null, rec: null, clauses: [], headings: [], chapters: [], searchIndex: null,
+    pins: [], chromeHidden: false, progScrollUntil: 0, returnTo: null,
+  };
+
+  /* ================= Rendering ================= */
+  function renderGroup(g) {
+    let out = '<div class="tg">', d = 0;
+    for (const c of g.clauses) {
+      while (d < c.depth) { out += '<blockquote>'; d++; }
+      while (d > c.depth) { out += '</blockquote>'; d--; }
+      out += `<p class="cl${c.kind ? ' ' + c.kind : ''}" data-i="${c.i}">${c.html}</p>`;
+    }
+    while (d > 0) { out += '</blockquote>'; d--; }
+    return out + '</div>';
+  }
+
+  function renderBook(book) {
+    const n = book.chapters.length;
+    let h = `<header class="book-head"><h1 class="t">${esc(book.title)}</h1><div class="m">${[book.author, book.part].filter(Boolean).map(esc).join(' · ')}${book.author || book.part ? ' · ' : ''}${n} chapter${n === 1 ? '' : 's'} · ~${Math.max(1, Math.round(book.words / WPM))} min</div></header>`;
+    book.chapters.forEach((ch, k) => {
+      h += `<section class="chapter" id="ch-${k}" data-ch="${k}" data-words="${ch.words}">`;
+      if (ch.heading) h += `<h1 id="${ch.heading.id}" data-ch="${k}"><span class="kicker">Chapter ${k + 1}</span>${ch.heading.html}</h1>`;
+      else h += `<h1 id="${ch.id}" data-ch="${k}"><span class="kicker">Opening</span>${esc(ch.title)}</h1>`;
+      for (const b of ch.blocks) {
+        if (b.type === 'group') h += renderGroup(b);
+        else if (b.type === 'h') h += `<h${b.level} id="${b.id}" data-ch="${k}">${b.html}</h${b.level}>`;
+        else if (b.type === 'hr') h += '<hr>';
+        else if (b.type === 'code') h += `<pre>${esc(b.text)}</pre>`;
+      }
+      const prev = book.chapters[k - 1], next = book.chapters[k + 1];
+      h += `<nav class="chapnav"><button class="prev" data-go="${k - 1}" ${prev ? '' : 'disabled'}><small>‹ Previous</small><span>${prev ? esc(prev.title) : ''}</span></button>` +
+        `<button class="next" data-go="${k + 1}" ${next ? '' : 'disabled'}><small>Next ›</small><span>${next ? esc(next.title) : ''}</span></button></nav>`;
+      h += '</section>';
+    });
+    return h;
+  }
+
+  function showEmpty() {
+    state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = [];
+    $('book').innerHTML = '<div class="empty"><b>Your library is empty</b>Add Codeshape <code>.md</code> files from the library (top left),<br>or restore the sample chapter.<div class="row" style="justify-content:center;margin-top:18px"><button class="btn primary" id="emptyAdd">Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
+    $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = '';
+    $('emptyAdd').onclick = () => $('file').click();
+    $('emptySample').onclick = () => addSample().then(openBook);
+  }
+
+  let headObserver = null;
+  function openBook(rec) {
+    if (!rec) return showEmpty();
+    const book = CS.parse(rec.md, rec.filename);
+    state.book = book; state.rec = rec; state.searchIndex = null; state.returnTo = null;
+    $('book').innerHTML = renderBook(book);
+    state.clauses = Array.from(document.querySelectorAll('#book .cl'));
+    state.headings = Array.from(document.querySelectorAll('#book .chapter h1, #book .chapter h2, #book .chapter h3'));
+    state.chapters = Array.from(document.querySelectorAll('#book .chapter'));
+    state.pins = kv.get('cs:pins:' + rec.id, []);
+    for (const p of state.pins) if (state.clauses[p.i]) state.clauses[p.i].classList.add('pinned');
+    kv.set('cs:last', rec.id);
+    document.title = book.title + ' · Codeshape';
+
+    if (headObserver) headObserver.disconnect();
+    if ('IntersectionObserver' in window) {
+      headObserver = new IntersectionObserver(() => updateHeader(), { rootMargin: '0px 0px -55% 0px', threshold: [0, 1] });
+      state.headings.forEach((h) => headObserver.observe(h));
+    }
+    const pos = kv.get('cs:pos:' + rec.id, null);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (pos && state.clauses[pos.i]) scrollToClause(pos.i, { block: 'start', smooth: false });
+      else window.scrollTo(0, 0);
+      updateHeader();
+    }));
+  }
+
+  /* ================= Position, header, progress ================= */
+  const readLine = () => Math.max(0, $('top').getBoundingClientRect().bottom) + 10;
+
+  // Binary search: last element whose top is at or above the reading line.
+  function lastAbove(els, line) {
+    let lo = 0, hi = els.length - 1, ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (els[mid].getBoundingClientRect().top <= line) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return ans;
+  }
+  // First clause whose bottom is below the reading line (what the reader is looking at).
+  function topClause() {
+    const els = state.clauses, line = readLine();
+    let lo = 0, hi = els.length - 1, ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (els[mid].getBoundingClientRect().bottom > line + 14) { ans = mid; hi = mid - 1; } else lo = mid + 1;
+    }
+    return ans;
+  }
+
+  function scrollToClause(i, { block = 'center', smooth = true, pulse = false } = {}) {
+    const el = state.clauses[i]; if (!el) return;
+    state.progScrollUntil = Date.now() + 900;
+    el.scrollIntoView({ block, behavior: smooth ? 'smooth' : 'auto' });
+    if (pulse) {
+      const bq = el.parentElement.closest('blockquote');
+      [el, bq].forEach((x) => { if (!x) return; const c = x === el ? 'pulse' : 'rail-pulse'; x.classList.remove(c); void x.offsetWidth; x.classList.add(c); setTimeout(() => x.classList.remove(c), 1900); });
+    }
+  }
+
+  function headingFor(el) {
+    // last heading that precedes el in document order
+    const hs = state.headings; let lo = 0, hi = hs.length - 1, ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (hs[mid].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return ans;
+  }
+
+  let lastHead = '';
+  function updateHeader() {
+    if (!state.book) return;
+    const line = readLine();
+    const ci = Math.max(0, lastAbove(state.chapters, line + 40));
+    const chEl = state.chapters[ci];
+    const ch = state.book.chapters[ci];
+    if (!chEl || !ch) return;
+    // current section: last h2/h3 above the line, inside this chapter
+    const hi = lastAbove(state.headings, line + 40);
+    let sec = '';
+    for (let k = hi; k >= 0; k--) {
+      const h = state.headings[k];
+      if (+h.dataset.ch !== ci) break;
+      if (h.tagName === 'H3' && !sec) { sec = h.textContent; continue; }
+      if (h.tagName === 'H2') { sec = sec ? h.textContent + ' › ' + sec : h.textContent; break; }
+    }
+    const key = ci + '|' + sec;
+    if (key !== lastHead) {
+      lastHead = key;
+      $('hChap').textContent = state.book.chapters.length > 1 ? `Ch ${ci + 1} · ${ch.title}` : state.book.title;
+      $('hSec').textContent = sec || ch.title;
+    }
+    const r = chEl.getBoundingClientRect();
+    const span = Math.max(1, r.height - (innerHeight - line));
+    const p = Math.min(1, Math.max(0, (line - r.top) / span));
+    const left = Math.ceil(ch.words * (1 - p) / WPM);
+    $('hProg').innerHTML = p >= 0.995 ? '<b>Done</b><br>chapter' : `<b>${Math.round(p * 100)}%</b><br>~${left} min left`;
+  }
+
+  let saveT = null;
+  function savePosSoon() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => { if (!state.rec) return; const i = topClause(); if (i >= 0) kv.set('cs:pos:' + state.rec.id, { i, t: Date.now() }); }, 350);
+  }
+
+  /* ================= Auto-hiding chrome ================= */
+  function setChrome(show) {
+    state.chromeHidden = !show;
+    document.body.classList.toggle('chrome-hidden', !show);
+  }
+  let lastY = window.scrollY, ticking = false;
+  function onScroll() {
+    ticking = false;
+    const y = window.scrollY, dy = y - lastY;
+    if (!document.body.classList.contains('sheet-open') && Date.now() > state.progScrollUntil) {
+      if (dy > 6 && y > 80) setChrome(false);
+      else if (dy < -6) setChrome(true);
+    }
+    if (y + innerHeight >= document.documentElement.scrollHeight - 30) setChrome(true);
+    lastY = y;
+    updateHeader();
+    savePosSoon();
+  }
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  addEventListener('resize', () => updateHeader());
+
+  /* ================= Taps: single = chrome, double / long-press = pin ================= */
+  const reader = $('reader');
+  let press = null, lastTap = { t: 0, x: 0, y: 0, cl: null }, tapTimer = null;
+  reader.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    const cl = e.target.closest('.cl');
+    press = { x: e.clientX, y: e.clientY, cl, fired: false, moved: false, timer: null };
+    if (cl && e.pointerType !== 'mouse') {
+      press.timer = setTimeout(() => {
+        if (!press || press.moved) return;
+        press.fired = true;
+        const sel = window.getSelection(); if (sel) sel.removeAllRanges();
+        togglePin(cl);
+      }, 520);
+    }
+  });
+  reader.addEventListener('pointermove', (e) => {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) { press.moved = true; clearTimeout(press.timer); }
+  });
+  reader.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; });
+  reader.addEventListener('pointerup', (e) => {
+    if (!press) return;
+    const p = press; press = null; clearTimeout(p.timer);
+    if (p.moved || p.fired) return;
+    if (e.target.closest('a, button, input, summary, .chapnav')) return;
+    const sel = window.getSelection();
+    if (sel && String(sel).length > 1 && !p.cl) return;
+    const now = Date.now();
+    if (p.cl && lastTap.cl === p.cl && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+      clearTimeout(tapTimer); lastTap = { t: 0, cl: null };
+      if (sel) sel.removeAllRanges();
+      togglePin(p.cl);
+      return;
+    }
+    if (sel && String(sel).length > 1) return; // user is selecting text
+    lastTap = { t: now, x: e.clientX, y: e.clientY, cl: p.cl };
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => setChrome(state.chromeHidden), 280);
+  });
+  reader.addEventListener('dblclick', (e) => { if (e.target.closest('.cl')) e.preventDefault(); });
+  reader.addEventListener('contextmenu', (e) => { if (e.target.closest('.cl') && press) e.preventDefault(); });
+
+  reader.addEventListener('click', (e) => {
+    const go = e.target.closest('.chapnav button');
+    if (go && !go.disabled) { const ch = state.chapters[+go.dataset.go]; if (ch) { state.progScrollUntil = Date.now() + 900; ch.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+  });
+
+  /* ================= Pins ================= */
+  function savePins() { kv.set('cs:pins:' + state.rec.id, state.pins); }
+  function togglePin(cl) {
+    if (!state.rec) return;
+    const i = +cl.dataset.i;
+    const at = state.pins.findIndex((p) => p.i === i);
+    if (navigator.vibrate) navigator.vibrate(12);
+    if (at >= 0) {
+      const removed = state.pins.splice(at, 1)[0];
+      cl.classList.remove('pinned'); savePins();
+      toast('Pin removed', 'Undo', () => { state.pins.push(removed); state.pins.sort((a, b) => a.i - b.i); cl.classList.add('pinned'); savePins(); });
+    } else {
+      const hk = headingFor(cl);
+      const chi = +cl.closest('.chapter').dataset.ch;
+      state.pins.push({ i, text: cl.textContent.trim(), ch: state.book.chapters[chi].title, sec: hk >= 0 ? state.headings[hk].textContent : '', t: Date.now() });
+      state.pins.sort((a, b) => a.i - b.i);
+      cl.classList.add('pinned'); savePins();
+      toast('Pinned to Saved context', 'Undo', () => togglePinSilently(cl));
+    }
+  }
+  function togglePinSilently(cl) {
+    const i = +cl.dataset.i; state.pins = state.pins.filter((p) => p.i !== i); cl.classList.remove('pinned'); savePins();
+  }
+  function buildPins() {
+    if (!state.book) { $('pinsBody').innerHTML = '<p class="hint">Open a book first.</p>'; return; }
+    if (!state.pins.length) { $('pinsBody').innerHTML = '<p class="hint">Nothing pinned yet. <b>Double-tap</b> a clause, or <b>press and hold</b> it, to keep it here with its place in the book.</p>'; return; }
+    $('pinsBody').innerHTML = '<ul class="list">' + state.pins.map((p) =>
+      `<li><div class="main" data-i="${p.i}"><div class="loc">${esc(p.ch)}${p.sec && p.sec !== p.ch ? ' › ' + esc(p.sec) : ''}</div><div class="txt">${esc(p.text)}</div></div><button class="x" data-del="${p.i}" aria-label="Remove pin">${X_ICON}</button></li>`).join('') + '</ul>';
+  }
+  $('pinsBody').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) { const i = +del.dataset.del; const cl = state.clauses[i]; if (cl) togglePinSilently(cl); else { state.pins = state.pins.filter((p) => p.i !== i); savePins(); } buildPins(); return; }
+    const m = e.target.closest('.main');
+    if (m) jumpWithReturn(+m.dataset.i);
+  });
+
+  /* ================= Jump with "return to previous spot" ================= */
+  function jumpWithReturn(i) {
+    const from = topClause();
+    closeSheet();
+    setTimeout(() => {
+      scrollToClause(i, { block: 'center', pulse: true });
+      if (from >= 0 && Math.abs(from - i) > 2) {
+        state.returnTo = from;
+        toast('Jumped', '↩ Return to previous spot', () => { const r = state.returnTo; state.returnTo = null; scrollToClause(r, { block: 'start', pulse: true }); }, 9000);
+      }
+    }, 60);
+  }
+
+  /* ================= TOC ================= */
+  function buildToc() {
+    if (!state.book) { $('tocBody').innerHTML = '<p class="hint">Open a book first.</p>'; return; }
+    const curCh = Math.max(0, lastAbove(state.chapters, readLine() + 40));
+    const hi = lastAbove(state.headings, readLine() + 40);
+    const curId = hi >= 0 ? state.headings[hi].id : '';
+    const item = (n) => {
+      const kids = n.children && n.children.length ? '<ul>' + n.children.map(item).join('') + '</ul>' : '';
+      const a = `<a href="#${n.id}" class="${n.id === curId ? 'cur' : ''}">${esc(n.title)}</a>`;
+      return kids ? `<li><details ${n.children.some((c) => c.id === curId) || n.id === curId ? 'open' : ''}><summary><span class="chev">${CHEV}</span>${a}</summary>${kids}</details></li>` : `<li><div class="row1"><span class="pad"></span>${a}</div></li>`;
+    };
+    let h = '<ul class="toc">';
+    state.book.chapters.forEach((ch, k) => {
+      const id = ch.heading ? ch.heading.id : ch.id;
+      const a = `<a href="#${id}" class="${id === curId || (k === curCh && !curId) ? 'cur' : ''}">${k + 1}. ${esc(ch.title)}</a>`;
+      if (ch.toc.length) h += `<li class="ch"><details class="ch" ${k === curCh ? 'open' : ''}><summary><span class="chev">${CHEV}</span>${a}</summary><ul>${ch.toc.map(item).join('')}</ul></details></li>`;
+      else h += `<li class="ch"><div class="row1"><span class="pad"></span>${a}</div></li>`;
+    });
+    $('tocBody').innerHTML = h + '</ul>';
+  }
+  $('tocBody').addEventListener('click', (e) => {
+    const a = e.target.closest('a'); if (!a) return;
+    e.preventDefault();
+    const el = document.getElementById(a.getAttribute('href').slice(1));
+    closeSheet();
+    if (el) setTimeout(() => { state.progScrollUntil = Date.now() + 900; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  });
+
+  /* ================= Search ================= */
+  const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  function buildIndex() {
+    const idx = [];
+    for (const ch of state.book.chapters) for (const b of ch.blocks) if (b.type === 'group') for (const c of b.clauses) {
+      const disp = norm(c.text);
+      idx.push({ i: c.i, disp, low: disp.toLowerCase(), loc: ch.title + (c.sec ? ' › ' + c.sec : '') });
+    }
+    return idx;
+  }
+  function lev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i]; let best = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < best) best = cur[j];
+      }
+      if (best > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function search(q) {
+    const terms = norm(q).toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return [];
+    if (!state.searchIndex) state.searchIndex = buildIndex();
+    const phrase = terms.join(' ');
+    const out = [];
+    for (const e of state.searchIndex) {
+      let score = 0; const ranges = [];
+      let ok = true;
+      for (const t of terms) {
+        const at = e.low.indexOf(t);
+        if (at >= 0) {
+          score += 10 + (at === 0 || /\W/.test(e.low[at - 1]) ? 4 : 0);
+          ranges.push([at, at + t.length]);
+          continue;
+        }
+        if (t.length < 4) { ok = false; break; }
+        const max = t.length >= 8 ? 2 : 1;
+        const re = /[a-z0-9'’]+/g; let m, hit = null;
+        while ((m = re.exec(e.low))) { if (lev(t, m[0], max) <= max) { hit = m; break; } }
+        if (!hit) { ok = false; break; }
+        score += 4; ranges.push([hit.index, hit.index + hit[0].length]);
+      }
+      if (!ok) continue;
+      if (terms.length > 1 && e.low.includes(phrase)) score += 15;
+      out.push({ e, score, ranges });
+    }
+    out.sort((a, b) => b.score - a.score || a.e.i - b.e.i);
+    return out;
+  }
+  function snippet(e, ranges) {
+    const first = Math.min(...ranges.map((r) => r[0]));
+    const start = Math.max(0, first - 50), end = Math.min(e.disp.length, first + 110);
+    const marks = ranges.map(([a, b]) => [Math.max(a, start), Math.min(b, end)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+    let out = start > 0 ? '…' : '', pos = start;
+    for (const [a, b] of marks) { if (a < pos) continue; out += esc(e.disp.slice(pos, a)) + '<mark>' + esc(e.disp.slice(a, b)) + '</mark>'; pos = b; }
+    return out + esc(e.disp.slice(pos, end)) + (end < e.disp.length ? '…' : '');
+  }
+  let searchT = null;
+  $('q').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(runSearch, 110); });
+  $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('q').blur(); } });
+  function runSearch() {
+    const q = $('q').value.trim();
+    if (!state.book) { $('searchMeta').textContent = 'Open a book first.'; return; }
+    if (!q) { $('results').innerHTML = ''; $('searchMeta').textContent = 'Search every chapter. Close matches count too.'; return; }
+    const res = search(q);
+    $('searchMeta').textContent = res.length ? `${res.length} match${res.length === 1 ? '' : 'es'}${res.length > 80 ? ' · showing 80' : ''}` : 'No matches';
+    $('results').innerHTML = res.slice(0, 80).map((r) => `<li data-i="${r.e.i}"><div class="loc">${esc(r.e.loc)}</div><div class="snip">${snippet(r.e, r.ranges)}</div></li>`).join('');
+  }
+  $('results').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) jumpWithReturn(+li.dataset.i); });
+
+  /* ================= Library ================= */
+  function metaOf(md, filename) {
+    const b = CS.parse(md, filename);
+    return { title: b.title, author: b.author, part: b.part, words: b.words, chapters: b.chapters.length };
+  }
+  function addSample() {
+    const rec = Object.assign({ id: 'sample', md: CS.SAMPLE, filename: '', added: Date.now() }, metaOf(CS.SAMPLE, ''));
+    return CS.books.put(rec).then(() => rec);
+  }
+  function addMarkdown(md, filename) {
+    const id = CS.hash(md);
+    const rec = Object.assign({ id, md, filename: filename || '', added: Date.now() }, metaOf(md, filename));
+    return CS.books.put(rec).then(() => rec);
+  }
+  function addFiles(files) {
+    const list = Array.from(files || []).filter((f) => /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type));
+    if (!list.length) { toast('No .md files found'); return; }
+    Promise.all(list.map((f) => f.text().then((t) => addMarkdown(t, f.name))))
+      .then((recs) => { toast(`Added ${recs.length} book${recs.length === 1 ? '' : 's'}`); closeSheet(); openBook(recs[0]); })
+      .catch((err) => toast('Could not add: ' + err.message));
+  }
+  function buildLib() {
+    Promise.all([CS.books.all(), CS.books.usingIndexedDB()]).then(([all, idb]) => {
+      all.sort((a, b) => (b.added || 0) - (a.added || 0));
+      const cur = state.rec && state.rec.id;
+      $('libList').className = 'list';
+      $('libList').innerHTML = all.map((b) =>
+        `<li class="${b.id === cur ? 'cur' : ''}"><div class="main" data-open="${b.id}"><div class="txt">${esc(b.title)}</div><div class="sub">${[b.author, b.part].filter(Boolean).map(esc).join(' · ')}${b.author || b.part ? ' · ' : ''}${b.chapters} ch · ~${Math.max(1, Math.round(b.words / WPM))} min${b.id === cur ? ' · reading' : ''}</div></div><button class="x" data-rm="${b.id}" aria-label="Delete ${esc(b.title)}">${X_ICON}</button></li>`).join('') +
+        (all.some((b) => b.id === 'sample') ? '' : '<li><div class="main" data-sample="1"><div class="txt">Restore the sample chapter</div><div class="sub">Shows every feature of the format</div></div></li>');
+      $('libNote').textContent = idb ? 'Books are stored on this device (IndexedDB) and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';
+    });
+  }
+  $('libList').addEventListener('click', (e) => {
+    const rm = e.target.closest('[data-rm]');
+    if (rm) {
+      const id = rm.dataset.rm;
+      CS.books.get(id).then((b) => {
+        if (!b || !confirm(`Remove “${b.title}” from this device? Pins and position go too.`)) return;
+        CS.books.del(id).then(() => {
+          kv.del('cs:pos:' + id); kv.del('cs:pins:' + id);
+          if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
+          buildLib();
+        });
+      });
+      return;
+    }
+    const op = e.target.closest('[data-open]');
+    if (op) { CS.books.get(op.dataset.open).then((b) => { closeSheet(); openBook(b); }); return; }
+    if (e.target.closest('[data-sample]')) addSample().then((r) => { closeSheet(); openBook(r); });
+  });
+  $('btnAdd').onclick = () => $('file').click();
+  $('file').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+  $('btnPaste').onclick = () => { $('pasteBox').hidden = !$('pasteBox').hidden; if (!$('pasteBox').hidden) $('pasteText').focus(); };
+  $('btnPasteAdd').onclick = () => {
+    const md = $('pasteText').value;
+    if (!md.trim()) return;
+    const hasTitle = /^---[\s\S]*?\ntitle\s*:/.test(md) || /^#\s/m.test(md);
+    addMarkdown(md, hasTitle ? '' : 'Pasted ' + new Date().toLocaleDateString()).then((r) => { $('pasteText').value = ''; $('pasteBox').hidden = true; closeSheet(); openBook(r); toast('Added to library'); });
+  };
+
+  // Drag and drop (desktop / iPad)
+  let dragDepth = 0;
+  addEventListener('dragenter', (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) { dragDepth++; document.body.classList.add('dragging'); e.preventDefault(); } });
+  addEventListener('dragover', (e) => { if (document.body.classList.contains('dragging')) e.preventDefault(); });
+  addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+  addEventListener('drop', (e) => { if (!document.body.classList.contains('dragging')) return; e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); addFiles(e.dataTransfer.files); });
+
+  /* ================= Sheets ================= */
+  let openId = null;
+  const builders = { aa: buildAa, toc: buildToc, pins: buildPins, lib: buildLib, search: () => runSearch() };
+  function openSheet(id) {
+    if (openId === id) return closeSheet();
+    if (openId) $('sheet-' + openId).classList.remove('open');
+    openId = id;
+    builders[id] && builders[id]();
+    setChrome(true);
+    document.body.classList.add('sheet-open');
+    $('sheet-' + id).classList.add('open');
+    document.querySelectorAll('#pill button').forEach((b) => b.classList.toggle('on', b.dataset.sheet === id));
+    if (id === 'search') { $('q').focus(); $('q').select(); }
+    if (id === 'toc') requestAnimationFrame(() => { const c = $('tocBody').querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' }); });
+  }
+  function closeSheet() {
+    if (!openId) return;
+    $('sheet-' + openId).classList.remove('open');
+    openId = null;
+    document.body.classList.remove('sheet-open');
+    document.querySelectorAll('#pill button').forEach((b) => b.classList.remove('on'));
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  document.querySelectorAll('#pill button').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
+  $('btnLib').onclick = () => openSheet('lib');
+  $('where').onclick = () => openSheet('toc');
+  $('scrim').addEventListener('click', closeSheet);
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeSheet();
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.book) { e.preventDefault(); openSheet('search'); }
+  });
+  // Swipe a sheet down by its grabber (or from the top when scrolled to its top) to close.
+  document.querySelectorAll('.sheet').forEach((sh) => {
+    let y0 = null, dy = 0;
+    sh.addEventListener('touchstart', (e) => { if (sh.scrollTop <= 0 && (e.target.classList.contains('grab') || e.target.tagName === 'H2')) { y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; } }, { passive: true });
+    sh.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
+    sh.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = ''; sh.style.transform = ''; if (dy > 70) closeSheet(); y0 = null; });
+  });
+
+  /* ================= Toast ================= */
+  let toastT = null;
+  function toast(msg, action, fn, ms) {
+    $('toastMsg').textContent = msg;
+    $('toastBtn').textContent = action || '';
+    $('toastBtn').onclick = () => { $('toast').classList.remove('show'); if (fn) fn(); };
+    $('toast').classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => $('toast').classList.remove('show'), ms || (action ? 4500 : 2200));
+  }
+
+  /* ================= Start ================= */
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  applySettings(false);
+  addEventListener('pagehide', () => { clearTimeout(saveT); if (state.rec) { const i = topClause(); if (i >= 0) kv.set('cs:pos:' + state.rec.id, { i, t: Date.now() }); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state.rec) { const i = topClause(); if (i >= 0) kv.set('cs:pos:' + state.rec.id, { i, t: Date.now() }); } });
+
+  (kv.get('cs:init', false) ? Promise.resolve() : addSample().then(() => kv.set('cs:init', true)))
+    .then(() => CS.books.all())
+    .then((all) => {
+      const last = kv.get('cs:last', null);
+      openBook(all.find((b) => b.id === last) || all.find((b) => b.id === 'sample') || all[0]);
+    })
+    .catch((err) => { console.warn(err); openBook({ id: 'sample', md: CS.SAMPLE, filename: '' }); });
+
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();

@@ -1,35 +1,55 @@
-# Attention Reader
+# Codeshape Reader
 
-A static web app for training sustained attention while reading. Upload a Markdown file in the format below and read it in one of two modes. Nothing is uploaded anywhere; files are read in the browser.
+A mobile-first reader, tuned for iPhone Safari and Add to Home Screen, that shows prose as clause trees. Root clauses sit flush left, dependent clauses step in along guide rails, and words that flip a sentence's meaning are highlighted. It is static files only: no backend, and no build step.
 
-- **Flash**: one word (or 2–3) at a time at a fixed spot, with the optimal recognition point highlighted (RSVP).
-- **Guided pacer**: the full text with a moving highlight at your chosen WPM. Optional bionic emphasis.
-- Pace is set by WPM, with longer pauses at punctuation and paragraph ends.
-- Comprehension questions pause reading; a score and effective WPM show at the end.
-- Position is remembered per file (localStorage). Keys: Space, ←/→, ↑/↓ (speed), M (mode).
-
-## File format
+## The Codeshape format
 
 ```markdown
 ---
-title: Optional title
-wpm: 250
+title: Book title          # optional; otherwise the filename, then the first # heading
+author: Someone
+part: Part One
 ---
 
-# Document title
+# Chapter                  (# = chapter, ## = section, ### = subsection: the contents build from these)
 
-## Section heading
+## Section
 
-Paragraphs of text. Inline Markdown (bold, links, code) is stripped.
-
-? A comprehension question?
-- Wrong option
-+ Correct option
-- Wrong option
+A root clause sits flush left,
+> a clause that depends on it starts with >,
+>> one that depends on that starts with >> (or > >),
+>>> and so on.
+Each line is one clause. A blank line ends a thought group.
 ```
 
-`?` starts a question; `+` marks the correct option, `-` the others. Questions appear where they are written. Without `##` headings everything goes into one "Introduction" section.
+The reader highlights these automatically, with no markup needed:
+- **Negations:** not, never, no, without, cannot, neither, nor, n't…
+- **Pivots:** but, however, although, because, therefore, if, until, whereas…; FOR and YET only when written in capitals.
+- **Dates:** `1000 B.C.E.`, `185 C.E.`, `1945`.
+- **Citations:** `(Mark 8:27–33)`, `[Jer. 23:5–6]`.
 
-## Develop / deploy
+Bold, italics, links and code work as usual. See `sample.md`, which also loads on first launch.
 
-No build step. `python3 -m http.server`, then open the page. `npm test` runs the parser tests. Pushing to `main` deploys via GitHub Pages (set Settings → Pages → Source to "GitHub Actions").
+## Using it
+
+- **Library** (book icon, top left): add several `.md` files at once, or paste Markdown. Books are kept on the device in IndexedDB and work offline. You can also drag files onto the page on a desktop or iPad.
+- **Bottom pill:** `Aa` (mode, font, highlights, theme, sliders), Contents, Search, Saved context.
+- **Gestures:** tap the page to show or hide the controls; they also hide when you scroll down and come back when you scroll up. Double-tap or press and hold a clause to pin it.
+- **Search** tolerates typos. Tapping a result pulses that clause, and a toast offers *Return to previous spot*.
+- **Memory:** your position, settings and pins are saved per book.
+
+## Develop
+
+```sh
+python3 -m http.server     # then open http://localhost:8000
+npm test                   # parser tests; also checks js/sample.js matches sample.md
+npm run sample             # regenerate js/sample.js after editing sample.md
+```
+
+`index.html` also works opened straight from disk; only the offline service worker needs http(s).
+
+## Deploy
+
+Pushing to `main` runs the tests and publishes to GitHub Pages through `.github/workflows/pages.yml`. To set it up once: Settings → Pages → Source: **GitHub Actions**. When you change the app files, bump `VERSION` in `sw.js` so installed copies update.
+
+On the iPhone, open the Pages URL in Safari, then Share → **Add to Home Screen**.

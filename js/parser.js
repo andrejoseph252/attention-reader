@@ -1,0 +1,147 @@
+/* Codeshape Markdown parser. Pure string work, no DOM: runs in the browser (window.CS.parse) and in Node (tests).
+ *
+ * Format:
+ *   ---                      optional YAML-ish frontmatter: title, author, part
+ *   # Chapter  ## Section  ### Subsection
+ *   Each line is one clause. Leading `>` marks depth: `>` = 1, `>>` or `> >` = 2, ...
+ *   A blank line ends a thought group.
+ */
+(function (root) {
+  'use strict';
+
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const variants = (w) => [w, w[0].toUpperCase() + w.slice(1), w.toUpperCase()];
+
+  const NEG = ['not', 'never', 'no', 'without', 'cannot', 'neither', 'nor', 'none', 'nobody', 'nothing', 'nowhere'];
+  const PIV = ['but', 'however', 'although', 'though', 'because', 'therefore', 'thus', 'hence', 'if', 'unless', 'until', 'whereas', 'despite', 'nevertheless'];
+  // "for" and "yet" are ordinary words in lower case; highlight them only when written as FOR / YET.
+  const PIV_UPPER = ['FOR', 'YET'];
+
+  const CITE = String.raw`[\(\[](?:(?:[1-3]\s?)?[A-Z][\w.]*(?:\s[\w.]+){0,3}\s)?\d+[:.]\d+(?:\s?[–—-]\s?\d+(?:[:.]\d+)*)?(?:[,;]\s?\d+(?:[:.]\d+)*(?:\s?[–—-]\s?\d+)?)*[\)\]]`;
+  const ERA = String.raw`B\.C\.E\.|C\.E\.|B\.C\.|A\.D\.|BCE|CE|BC|AD`;
+  const DATE = String.raw`\b\d{1,4}(?:\s?[–—-]\s?\d{1,4})?\s?(?:${ERA})(?![A-Za-z])|\bA\.D\.\s?\d{1,4}\b|\b(?:1\d{3}|20\d{2})s?\b`;
+  const NEGRX = NEG.flatMap(variants).join('|') + String.raw`|[A-Za-z]+n['’]t|[A-Za-z]+N['’]T`;
+  const PIVRX = PIV.flatMap(variants).concat(PIV_UPPER).join('|');
+  const HL = new RegExp(`(${CITE})|(${DATE})|\\b(${NEGRX})\\b|\\b(${PIVRX})\\b`, 'g');
+
+  function decorate(text) {
+    return text.replace(HL, (m, c, d, n) =>
+      c ? `<span class="cite">${m}</span>` : d ? `<span class="date">${m}</span>` : n ? `<span class="neg">${m}</span>` : `<span class="piv">${m}</span>`);
+  }
+
+  const safeUrl = (u) => /^(https?:|mailto:|#|\.{0,2}\/)/i.test(u);
+
+  /* Inline Markdown -> HTML, with keyword / date / citation highlighting on text (never inside tags). */
+  function inline(src) {
+    const codes = [];
+    let s = esc(src).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+    s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '<em class="alt">$1</em>');
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => (safeUrl(u) ? `<a href="${u}" target="_blank" rel="noopener">${t}</a>` : t));
+    s = s.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (m, a, b) => `<strong>${a || b}</strong>`);
+    s = s.replace(/(^|[^\w*])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<em>$2</em>');
+    s = s.replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g, '$1<em>$2</em>');
+    s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    s = s.split(/(<[^>]+>)/).map((p) => (p[0] === '<' ? p : decorate(p))).join('');
+    return s.replace(/\u0000(\d+)\u0000/g, (_, k) => `<code>${codes[k]}</code>`);
+  }
+
+  /* Inline Markdown -> plain text (search, word counts, pins). */
+  function plain(src) {
+    return src
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*|__|~~/g, '')
+      .replace(/(^|[^\w*])\*([^*\s][^*]*?)\*(?!\w)/g, '$1$2')
+      .replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g, '$1$2')
+      .trim();
+  }
+
+  function frontmatter(md) {
+    const meta = {};
+    const m = md.match(/^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/);
+    if (!m) return { meta, body: md };
+    for (const line of m[1].split('\n')) {
+      const kv = line.match(/^([A-Za-z_][\w-]*)\s*:\s*(.*)$/);
+      if (kv) meta[kv[1].toLowerCase()] = kv[2].trim().replace(/^(['"])(.*)\1$/, '$2');
+    }
+    return { meta, body: md.slice(m[0].length) };
+  }
+
+  const slug = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
+  const countWords = (t) => (t.match(/\S+/g) || []).length;
+
+  function parse(md, filename) {
+    md = String(md).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+    const { meta, body } = frontmatter(md);
+    const blocks = [];
+    let group = null, fence = null, n = 0;
+    const endGroup = () => { if (group) blocks.push(group); group = null; };
+
+    for (const raw of body.split('\n')) {
+      if (fence) {
+        if (/^\s*(```|~~~)/.test(raw)) { blocks.push({ type: 'code', text: fence.join('\n') }); fence = null; } else fence.push(raw);
+        continue;
+      }
+      if (/^\s*(```|~~~)/.test(raw)) { endGroup(); fence = []; continue; }
+      const line = raw.replace(/\s+$/, '');
+      if (!line.trim()) { endGroup(); continue; }
+
+      const h = line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+      if (h) { endGroup(); blocks.push({ type: 'h', level: h[1].length, text: plain(h[2]), html: inline(h[2]) }); continue; }
+      if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { endGroup(); blocks.push({ type: 'hr' }); continue; }
+
+      let rest = line, depth = 0, m;
+      while ((m = rest.match(/^\s{0,3}>\s?/))) { depth++; rest = rest.slice(m[0].length); }
+      if (!rest.trim()) continue; // a bare ">" line keeps the thought group going
+
+      let kind = '';
+      const li = rest.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
+      if (li) { kind = /\d/.test(li[1]) ? 'ol' : 'ul'; rest = (kind === 'ol' ? li[1] + ' ' : '') + li[2]; }
+      rest = rest.trim();
+      if (!group) group = { type: 'group', clauses: [] };
+      group.clauses.push({ i: n++, depth, kind, html: inline(rest), text: plain(rest) });
+    }
+    if (fence) blocks.push({ type: 'code', text: fence.join('\n') });
+    endGroup();
+
+    const firstH1 = blocks.find((b) => b.type === 'h' && b.level === 1);
+    const fromFile = filename ? filename.replace(/\.(md|markdown|txt)$/i, '').replace(/[_]+/g, ' ').trim() : '';
+    const title = meta.title || fromFile || (firstH1 && firstH1.text) || 'Untitled';
+
+    // Chapters split on H1; anything before the first H1 becomes an opening chapter named after the book.
+    const seen = {};
+    const makeId = (t) => { let s = 'h-' + (slug(t) || 'x'); if (seen[s]) s += '-' + ++seen[s]; else seen[s] = 1; return s; };
+    const chapters = [];
+    let ch = null, sec = '', sub = '';
+    for (const b of blocks) {
+      if (b.type === 'h') b.id = makeId(b.text);
+      if (b.type === 'h' && b.level === 1) {
+        ch = { title: b.text, id: b.id, heading: b, blocks: [], words: countWords(b.text), toc: [] };
+        chapters.push(ch); sec = sub = ''; continue;
+      }
+      if (!ch) { ch = { title, id: makeId(title), heading: null, blocks: [], words: 0, toc: [] }; chapters.push(ch); }
+      ch.blocks.push(b);
+      if (b.type === 'h') {
+        ch.words += countWords(b.text);
+        if (b.level === 2) { ch.toc.push({ title: b.text, id: b.id, children: [] }); sec = b.text; sub = ''; }
+        else if (b.level === 3) {
+          const parent = ch.toc[ch.toc.length - 1];
+          (parent ? parent.children : ch.toc).push({ title: b.text, id: b.id, children: [] });
+          sub = b.text;
+        }
+      } else if (b.type === 'group') {
+        for (const c of b.clauses) { ch.words += countWords(c.text); c.ch = chapters.length - 1; c.sec = [sec, sub].filter(Boolean).join(' › '); }
+      } else if (b.type === 'code') ch.words += countWords(b.text);
+    }
+
+    return {
+      meta, title, author: meta.author || '', part: meta.part || '',
+      chapters, clauses: n, words: chapters.reduce((a, c) => a + c.words, 0),
+    };
+  }
+
+  const api = { parse, inline, plain, decorate };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else (root.CS = root.CS || {}), Object.assign(root.CS, api);
+})(typeof self !== 'undefined' ? self : this);
