@@ -499,6 +499,17 @@
     if (op) { CS.books.get(op.dataset.open).then((b) => { closeSheet(); openBook(b); }); return; }
     if (e.target.closest('[data-sample]')) addSample().then((r) => { closeSheet(); openBook(r); });
   });
+  // Version shown in the library, and a button that drops every cached copy and reloads fresh. Books are kept (IndexedDB).
+  const BUILD = (document.querySelector('meta[name="build"]') || {}).content || '';
+  $('buildInfo').textContent = 'Version ' + (/^__/.test(BUILD) || !BUILD ? 'dev' : BUILD);
+  $('btnUpdate').onclick = async () => {
+    $('btnUpdate').textContent = 'Updating…';
+    try {
+      if ('serviceWorker' in navigator) await Promise.all((await navigator.serviceWorker.getRegistrations()).map((r) => r.unregister()));
+      if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+    } catch {}
+    location.replace(location.pathname + '?fresh=' + Date.now());
+  };
   $('btnAdd').onclick = () => $('file').click();
   $('file').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
   $('btnPaste').onclick = () => { $('pasteBox').hidden = !$('pasteBox').hidden; if (!$('pasteBox').hidden) $('pasteText').focus(); };

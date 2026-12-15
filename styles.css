@@ -35,7 +35,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   position: fixed; inset: 0 0 auto 0; z-index: 20;
   display: flex; align-items: center; gap: 10px;
   padding: calc(var(--safe-t) + 2px) calc(var(--safe-r) + 16px) 6px calc(var(--safe-l) + 6px);
-  background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  background: var(--bg);
   font-family: var(--ui);
   transition: transform .32s var(--ease), opacity .25s;
 }
@@ -45,9 +45,9 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 #top .icon { width: 38px; height: 38px; display: grid; place-items: center; color: var(--dim); border-radius: 10px; flex: none; }
 #top .icon:active { background: var(--panel2); }
 .where { flex: 1; min-width: 0; line-height: 1.2; }
-#hChap { font-size: 12px; color: color-mix(in srgb, var(--dim) 70%, var(--ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hChap { font-size: 12px; font-weight: 500; color: color-mix(in srgb, var(--ink) 72%, var(--bg)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hSec { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
-#hProg { font-size: 12px; color: color-mix(in srgb, var(--dim) 70%, var(--ink)); font-variant-numeric: tabular-nums; text-align: right; flex: none; line-height: 1.25; }
+#hProg { font-size: 12px; color: color-mix(in srgb, var(--ink) 72%, var(--bg)); font-variant-numeric: tabular-nums; text-align: right; flex: none; line-height: 1.25; }
 #hProg b { color: var(--ink); font-weight: 600; }
 
 /* ---------- Bottom thumb pill (auto-hiding) ---------- */
@@ -224,7 +224,7 @@ mark { background: var(--pulse); color: inherit; border-radius: 3px; padding: 0 
 .list .x:active { background: var(--panel2); }
 .list .x svg { width: 18px; height: 18px; }
 .list li.cur .txt { color: var(--accent); }
-.row { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0 12px; }
 .btn { padding: 10px 16px; border-radius: 12px; background: var(--panel2); font-size: 15px; font-weight: 500; }
 .btn.primary { background: var(--accent); color: var(--bg); font-weight: 600; }
 .btn.small { padding: 6px 12px; font-size: 13px; }

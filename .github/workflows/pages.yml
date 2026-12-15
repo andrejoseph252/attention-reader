@@ -27,6 +27,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: mkdir _site && cp -r index.html styles.css sw.js manifest.json sample.md js icons _site/
+      - name: Stamp build (cache-busting asset URLs + version label)
+        run: sed -i "s/__BUILD__/${GITHUB_SHA::7}/g" _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }

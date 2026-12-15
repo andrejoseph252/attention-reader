@@ -30,7 +30,7 @@ self.addEventListener('fetch', (e) => {
     });
     const first = await Promise.race([net.catch(() => null), new Promise((r) => setTimeout(() => r(undefined), SLOW_MS))]);
     if (first) return first;
-    const hit = nav ? (await cache.match('./')) || (await cache.match('index.html')) : await cache.match(req);
+    const hit = nav ? (await cache.match('./')) || (await cache.match('index.html')) : await cache.match(req, { ignoreSearch: true });
     if (hit) return hit;
     return net.catch(() => Response.error());
   })());
