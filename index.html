@@ -18,8 +18,30 @@
 <link rel="manifest" href="manifest.json">
 <meta name="build" content="__BUILD__">
 <link rel="stylesheet" href="styles.css?v=__BUILD__">
+<script>
+  // Before first paint (same approach as Canopy and OnTrack, proven on an iPhone 16 home-screen app).
+  // Home-screen app with a translucent status bar: iOS reports a viewport about 59 px shorter than the
+  // screen (393x793 on 393x852), which leaves an uncovered strip at the bottom. Size the app to the
+  // physical screen, and position everything from the top with --app-h.
+  (function () {
+    var root = document.documentElement;
+    try { var s = JSON.parse(localStorage.getItem('cs:settings') || '{}'); if (s.theme) root.dataset.skin = s.theme; } catch (e) {}
+    var standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+    if (!standalone) return;
+    root.classList.add('standalone');
+    function size() {
+      var portrait = innerHeight >= innerWidth;
+      var h = portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+      root.style.setProperty('--app-h', Math.max(h, innerHeight) + 'px');
+    }
+    size();
+    addEventListener('resize', size);
+    addEventListener('orientationchange', function () { setTimeout(size, 300); });
+  })();
+</script>
 </head>
 <body>
+<div id="sbar" aria-hidden="true"></div>
 <header id="top">
   <button class="icon" id="btnLib" aria-label="Library">
     <svg viewBox="0 0 24 24"><path d="M4.5 4.5h3.5v15H4.5zM10.2 4.5h3.5v15h-3.5zM16 5.6l3.4-.9 3 14.2-3.4.9z"/></svg>
@@ -43,21 +65,26 @@
 <div id="scrim"></div>
 
 <section class="sheet" id="sheet-aa" aria-label="Typography and layout">
-  <div class="grab"></div><h2>Reading</h2><div id="aaBody"></div>
+  <div class="shead"><div class="grab"><span></span></div><h2>Reading</h2></div>
+  <div class="sbody"><div id="aaBody"></div></div>
 </section>
 <section class="sheet tall" id="sheet-toc" aria-label="Contents">
-  <div class="grab"></div><h2>Contents</h2><div id="tocBody"></div>
+  <div class="shead"><div class="grab"><span></span></div><h2>Contents</h2></div>
+  <div class="sbody"><div id="tocBody"></div></div>
 </section>
 <section class="sheet tall" id="sheet-search" aria-label="Search">
-  <div class="grab"></div>
-  <input id="q" type="search" placeholder="Search this book" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-  <div id="searchMeta"></div><ol id="results"></ol>
+  <div class="shead"><div class="grab"><span></span></div>
+    <input id="q" type="search" placeholder="Search this book" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <div id="searchMeta"></div></div>
+  <div class="sbody"><ol id="results"></ol></div>
 </section>
 <section class="sheet tall" id="sheet-pins" aria-label="Pins">
-  <div class="grab"></div><h2>Saved context</h2><div id="pinsBody"></div>
+  <div class="shead"><div class="grab"><span></span></div><h2>Saved context</h2></div>
+  <div class="sbody"><div id="pinsBody"></div></div>
 </section>
 <section class="sheet tall" id="sheet-lib" aria-label="Library">
-  <div class="grab"></div><h2>Library</h2>
+  <div class="shead"><div class="grab"><span></span></div><h2>Library</h2></div>
+  <div class="sbody">
   <div class="row">
     <button class="btn primary" id="btnAdd">Add .md files</button>
     <button class="btn" id="btnPaste">Paste Markdown</button>
@@ -69,6 +96,7 @@
   <ul id="libList"></ul>
   <p class="note" id="libNote"></p>
   <div class="row"><button class="btn small" id="btnUpdate">Get latest version</button><span class="note" id="buildInfo"></span></div>
+  </div>
 </section>
 
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn"></button></div>

@@ -5,6 +5,8 @@
   const { kv } = CS;
   const $ = (id) => document.getElementById(id);
   const html = document.documentElement;
+  // The page never scrolls (app shell); the reading column is its own scroller.
+  const scroller = $('reader');
   const WPM = 230;
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const X_ICON = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -129,13 +131,13 @@
 
     if (headObserver) headObserver.disconnect();
     if ('IntersectionObserver' in window) {
-      headObserver = new IntersectionObserver(() => updateHeader(), { rootMargin: '0px 0px -55% 0px', threshold: [0, 1] });
+      headObserver = new IntersectionObserver(() => updateHeader(), { root: scroller, rootMargin: '0px 0px -55% 0px', threshold: [0, 1] });
       state.headings.forEach((h) => headObserver.observe(h));
     }
     const pos = kv.get('cs:pos:' + rec.id, null);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (pos && state.clauses[pos.i]) scrollToClause(pos.i, { block: 'start', smooth: false });
-      else window.scrollTo(0, 0);
+      else scroller.scrollTop = 0;
       updateHeader();
     }));
   }
@@ -209,7 +211,7 @@
       $('hSec').textContent = sec || ch.title;
     }
     const r = chEl.getBoundingClientRect();
-    const span = Math.max(1, r.height - (innerHeight - line));
+    const span = Math.max(1, r.height - (scroller.clientHeight - line));
     const p = Math.min(1, Math.max(0, (line - r.top) / span));
     const left = Math.ceil(ch.words * (1 - p) / WPM);
     $('top').style.setProperty('--p', p.toFixed(3));
@@ -227,24 +229,24 @@
     state.chromeHidden = !show;
     document.body.classList.toggle('chrome-hidden', !show);
   }
-  let lastY = window.scrollY, ticking = false;
+  let lastY = 0, ticking = false;
   function onScroll() {
     ticking = false;
-    const y = window.scrollY, dy = y - lastY;
+    const y = scroller.scrollTop, dy = y - lastY;
     if (!document.body.classList.contains('sheet-open') && Date.now() > state.progScrollUntil) {
       if (dy > 6 && y > 80) setChrome(false);
       else if (dy < -6) setChrome(true);
     }
-    if (y + innerHeight >= document.documentElement.scrollHeight - 30) setChrome(true);
+    if (y + scroller.clientHeight >= scroller.scrollHeight - 30) setChrome(true);
     lastY = y;
     updateHeader();
     savePosSoon();
   }
-  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  scroller.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   addEventListener('resize', () => updateHeader());
 
   /* ================= Taps: single = chrome, double / long-press = pin ================= */
-  const reader = $('reader');
+  const reader = scroller;
   let press = null, lastTap = { t: 0, x: 0, y: 0, cl: null }, tapTimer = null;
   reader.addEventListener('pointerdown', (e) => {
     if (e.button > 0) return;
@@ -558,12 +560,54 @@
     if (e.key === 'Escape') closeSheet();
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.book) { e.preventDefault(); openSheet('search'); }
   });
-  // Swipe a sheet down by its grabber (or from the top when scrolled to its top) to close.
+  // Drag a sheet (OnTrack pattern). Undecided until the finger moves 6px: a horizontal move is left to
+  // the browser; a vertical one drags the sheet when it starts on the head, or when it pulls down
+  // while the body is scrolled to its top. Otherwise the body scrolls natively. Upward drags
+  // rubber-band; a flick down or a pull past a third of the height closes it.
+  const scrim = $('scrim');
   document.querySelectorAll('.sheet').forEach((sh) => {
-    let y0 = null, dy = 0;
-    sh.addEventListener('touchstart', (e) => { if (sh.scrollTop <= 0 && (e.target.classList.contains('grab') || e.target.tagName === 'H2')) { y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; } }, { passive: true });
-    sh.addEventListener('touchmove', (e) => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
-    sh.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = ''; sh.style.transform = ''; if (dy > 70) closeSheet(); y0 = null; });
+    const body = sh.querySelector('.sbody');
+    let g = null;
+    sh.addEventListener('touchstart', (e) => {
+      if (!sh.classList.contains('open') || e.touches.length !== 1) { g = null; return; }
+      if (e.target.closest('input, textarea, select')) { g = null; return; }
+      const t = e.touches[0], now = performance.now();
+      g = { x0: t.clientX, y0: t.clientY, mode: null, head: !!e.target.closest('.shead'), d: 0, ly: t.clientY, lt: now, v: 0 };
+    }, { passive: true });
+    sh.addEventListener('touchmove', (e) => {
+      if (!g) return;
+      const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+      if (!g.mode) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (Math.abs(dx) > Math.abs(dy)) g.mode = 'native';
+        else g.mode = g.head || (dy > 0 && body.scrollTop <= 0) ? 'sheet' : 'native';
+        if (g.mode === 'sheet') { g.y0 = t.clientY; sh.classList.add('dragging'); scrim.classList.add('dragging'); }
+      }
+      if (g.mode !== 'sheet') return;
+      if (e.cancelable) e.preventDefault();
+      let d = t.clientY - g.y0;
+      if (d < 0) d *= 0.25; // rubber band upwards
+      const now = performance.now();
+      g.v = 0.6 * ((t.clientY - g.ly) / Math.max(1, now - g.lt)) + 0.4 * g.v;
+      g.ly = t.clientY; g.lt = now; g.d = d;
+      sh.style.setProperty('--drag', d.toFixed(1) + 'px');
+      scrim.style.opacity = String(Math.max(0, 1 - Math.max(0, d) / sh.offsetHeight));
+    }, { passive: false });
+    const end = () => {
+      const k = g; g = null;
+      if (!k || k.mode !== 'sheet') return;
+      sh.classList.remove('dragging'); scrim.classList.remove('dragging');
+      scrim.style.opacity = '';
+      if (k.v > 0.45 || (k.d > sh.offsetHeight / 3 && k.v > -0.2)) closeSheet();
+      sh.style.removeProperty('--drag');
+    };
+    sh.addEventListener('touchend', end);
+    sh.addEventListener('touchcancel', end);
+  });
+  // After the keyboard closes iOS can leave the page scrolled; put it back.
+  document.addEventListener('focusout', (e) => {
+    if (!e.target.matches || !e.target.matches('input, textarea')) return;
+    window.scrollTo(0, 0); setTimeout(() => window.scrollTo(0, 0), 300);
   });
 
   /* ================= Toast ================= */
@@ -579,6 +623,15 @@
 
   /* ================= Start ================= */
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  // Header height (incl. status-bar inset) drives the reading column's top padding and scroll margins.
+  const top = $('top');
+  const measureTop = () => html.style.setProperty('--top-h', top.offsetHeight + 'px');
+  measureTop();
+  if ('ResizeObserver' in window) new ResizeObserver(measureTop).observe(top);
+  // iOS can draw a standalone page shifted down (stale scroll) until the first touch: settle it.
+  const settle = () => { window.scrollTo(0, 1); window.scrollTo(0, 0); };
+  addEventListener('load', settle);
+  addEventListener('pageshow', settle);
   applySettings(false);
   addEventListener('pagehide', () => { clearTimeout(saveT); if (state.rec) { const i = topClause(); if (i >= 0) kv.set('cs:pos:' + state.rec.id, { i, t: Date.now() }); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden && state.rec) { const i = topClause(); if (i >= 0) kv.set('cs:pos:' + state.rec.id, { i, t: Date.now() }); } });
