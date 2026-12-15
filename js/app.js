@@ -91,7 +91,8 @@
     let h = `<header class="book-head"><h1 class="t">${esc(book.title)}</h1>${book.author || book.part ? `<div class="m">${[book.author, book.part].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}<div class="m">${[`${n} chapter${n === 1 ? '' : 's'}`, `~${Math.max(1, Math.round(book.words / WPM))} min read`].map((x) => `<span>${x}</span>`).join('')}</div></header>`;
     book.chapters.forEach((ch, k) => {
       h += `<section class="chapter" id="ch-${k}" data-ch="${k}" data-words="${ch.words}">`;
-      if (ch.heading) h += `<h1 id="${ch.heading.id}" data-ch="${k}"><span class="kicker">Chapter ${k + 1}</span>${ch.heading.html}</h1>`;
+      const kick = ch.pre && ch.pre.length ? ch.pre.map(esc).join(' · ') : `Chapter ${k + 1}`;
+      if (ch.heading) h += `<h1 id="${ch.heading.id}" data-ch="${k}"><span class="kicker">${kick}</span>${ch.heading.html}</h1>`;
       else h += `<h1 id="${ch.id}" data-ch="${k}"><span class="kicker">Opening</span>${esc(ch.title)}</h1>`;
       for (const b of ch.blocks) {
         if (b.type === 'group') h += renderGroup(b);
@@ -120,6 +121,7 @@
     if (!rec) return showEmpty();
     const book = CS.parse(rec.md, rec.filename);
     state.book = book; state.rec = rec; state.searchIndex = null; state.returnTo = null;
+    lastHead = ''; // new book: always rewrite the header
     $('book').innerHTML = renderBook(book);
     state.clauses = Array.from(document.querySelectorAll('#book .cl'));
     state.headings = Array.from(document.querySelectorAll('#book .chapter h1, #book .chapter h2, #book .chapter h3'));
@@ -136,7 +138,7 @@
     }
     const pos = kv.get('cs:pos:' + rec.id, null);
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (pos && state.clauses[pos.i]) scrollToClause(pos.i, { block: 'start', smooth: false });
+      if (pos && !pos.top && state.clauses[pos.i]) scrollToClause(pos.i, { block: 'start', smooth: false });
       else scroller.scrollTop = 0;
       updateHeader();
     }));
@@ -218,10 +220,17 @@
     $('hProg').innerHTML = p >= 0.995 ? '<b>Done</b><br>chapter' : `<b>${Math.round(p * 100)}%</b><br>~${left} min left`;
   }
 
+  // At the very top, remember "top" rather than the first clause (which may sit below the book title).
+  function savePosNow() {
+    if (!state.rec) return;
+    const i = topClause();
+    if (scroller.scrollTop < 40) kv.set('cs:pos:' + state.rec.id, { i: Math.max(0, i), top: true, t: Date.now() });
+    else if (i >= 0) kv.set('cs:pos:' + state.rec.id, { i, t: Date.now() });
+  }
   let saveT = null;
   function savePosSoon() {
     clearTimeout(saveT);
-    saveT = setTimeout(() => { if (!state.rec) return; const i = topClause(); if (i >= 0) kv.set('cs:pos:' + state.rec.id, { i, t: Date.now() }); }, 350);
+    saveT = setTimeout(() => { if (!state.rec) return; savePosNow(); }, 350);
   }
 
   /* ================= Auto-hiding chrome ================= */
@@ -633,8 +642,8 @@
   addEventListener('load', settle);
   addEventListener('pageshow', settle);
   applySettings(false);
-  addEventListener('pagehide', () => { clearTimeout(saveT); if (state.rec) { const i = topClause(); if (i >= 0) kv.set('cs:pos:' + state.rec.id, { i, t: Date.now() }); } });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && state.rec) { const i = topClause(); if (i >= 0) kv.set('cs:pos:' + state.rec.id, { i, t: Date.now() }); } });
+  addEventListener('pagehide', () => { clearTimeout(saveT); if (state.rec) { savePosNow(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state.rec) { savePosNow(); } });
 
   (kv.get('cs:init', false) ? Promise.resolve() : addSample().then(() => kv.set('cs:init', true)))
     .then(() => CS.books.all())

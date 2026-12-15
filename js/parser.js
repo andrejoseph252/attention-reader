@@ -32,29 +32,43 @@
   const safeUrl = (u) => /^(https?:|mailto:|#|\.{0,2}\/)/i.test(u);
 
   /* Inline Markdown -> HTML, with keyword / date / citation highlighting on text (never inside tags). */
+  // Backslash escapes (\. \* \# ...): hide the character from the Markdown rules, put it back at the end.
+  const ESCAPABLE = /\\([!-\/:-@\[-`{-~])/g;
+  const unescape = (s) => s.replace(ESCAPABLE, '$1');
+  // Bold single keyword written by the author (**not**, **or**, **for**): the author is marking it, so honour it.
+  const NEG_SET = new Set(NEG.concat(['no one', 'nobody']));
+  function strongTag(t) {
+    const w = t.trim().toLowerCase().replace(/[’']/g, "'");
+    if (!/^[a-z']+( [a-z']+)?$/.test(w)) return `<strong>${t}</strong>`;
+    return `<strong class="${NEG_SET.has(w) || /n't$/.test(w) ? 'neg' : 'piv'}">${t}</strong>`;
+  }
+
   function inline(src) {
     const codes = [];
+    src = String(src).replace(ESCAPABLE, (_, c) => '\u0001' + c.charCodeAt(0) + '\u0001');
     let s = esc(src).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
     s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '<em class="alt">$1</em>');
     s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => (safeUrl(u) ? `<a href="${u}" target="_blank" rel="noopener">${t}</a>` : t));
-    s = s.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (m, a, b) => `<strong>${a || b}</strong>`);
+    s = s.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (m, a, b) => strongTag(a || b));
     s = s.replace(/(^|[^\w*])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<em>$2</em>');
     s = s.replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g, '$1<em>$2</em>');
     s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
     s = s.split(/(<[^>]+>)/).map((p) => (p[0] === '<' ? p : decorate(p))).join('');
-    return s.replace(/\u0000(\d+)\u0000/g, (_, k) => `<code>${codes[k]}</code>`);
+    s = s.replace(/\u0000(\d+)\u0000/g, (_, k) => `<code>${codes[k]}</code>`);
+    return s.replace(/\u0001(\d+)\u0001/g, (_, k) => esc(String.fromCharCode(+k)));
   }
 
   /* Inline Markdown -> plain text (search, word counts, pins). */
   function plain(src) {
-    return src
+    const keep = [];
+    return unescape(String(src).replace(ESCAPABLE, (m) => { keep.push(m); return '\u0001' + (keep.length - 1) + '\u0001'; })
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/\*\*|__|~~/g, '')
       .replace(/(^|[^\w*])\*([^*\s][^*]*?)\*(?!\w)/g, '$1$2')
       .replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g, '$1$2')
-      .trim();
+      .replace(/\u0001(\d+)\u0001/g, (_, k) => keep[k])).trim();
   }
 
   function frontmatter(md) {
@@ -95,18 +109,22 @@
       while ((m = rest.match(/^\s{0,3}>\s?/))) { depth++; rest = rest.slice(m[0].length); }
       if (!rest.trim()) continue; // a bare ">" line keeps the thought group going
 
-      let kind = '';
-      const li = rest.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
+      let kind = '', num = '';
+      // "12\. Text": an escaped number is a paragraph / section number (as in classic texts), not a list.
+      const pn = depth === 0 && rest.match(/^\s*(\d+)\\\.\s+(.*)$/);
+      if (pn) { num = pn[1]; rest = pn[2]; }
+      const li = !pn && rest.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/);
       if (li) { kind = /\d/.test(li[1]) ? 'ol' : 'ul'; rest = (kind === 'ol' ? li[1] + ' ' : '') + li[2]; }
       rest = rest.trim();
       if (!group) group = { type: 'group', clauses: [] };
-      group.clauses.push({ i: n++, depth, kind, html: inline(rest), text: plain(rest) });
+      group.clauses.push({ i: n++, depth, kind, html: (num ? `<span class="pn">${num}</span>` : '') + inline(rest), text: plain(rest), num });
     }
     if (fence) blocks.push({ type: 'code', text: fence.join('\n') });
     endGroup();
 
     const firstH1 = blocks.find((b) => b.type === 'h' && b.level === 1);
-    const fromFile = filename ? filename.replace(/\.(md|markdown|txt)$/i, '').replace(/[_]+/g, ' ').trim() : '';
+    // "Confessions_Book_1__Codeshape_.md" -> "Confessions Book 1"
+    const fromFile = filename ? filename.replace(/\.(md|markdown|txt)$/i, '').replace(/[_]+/g, ' ').replace(/[\s(\[-]*codeshape[\s)\]]*$/i, '').replace(/\s+/g, ' ').trim() : '';
     const title = meta.title || fromFile || (firstH1 && firstH1.text) || 'Untitled';
 
     // Chapters split on H1; anything before the first H1 becomes an opening chapter named after the book.
@@ -117,10 +135,15 @@
     for (const b of blocks) {
       if (b.type === 'h') b.id = makeId(b.text);
       if (b.type === 'h' && b.level === 1) {
-        ch = { title: b.text, id: b.id, heading: b, blocks: [], words: countWords(b.text), toc: [] };
+        // Stacked H1s with nothing between them ("# I", "# BOOK 1", "# Infancy and Childhood") are one
+        // chapter: the last is its title, the earlier ones become its label.
+        if (ch && ch.heading && !ch.blocks.length) {
+          ch.pre.push(ch.title); ch.title = b.text; ch.heading = b; ch.words += countWords(b.text); continue;
+        }
+        ch = { pre: [], title: b.text, id: b.id, heading: b, blocks: [], words: countWords(b.text), toc: [] };
         chapters.push(ch); sec = sub = ''; continue;
       }
-      if (!ch) { ch = { title, id: makeId(title), heading: null, blocks: [], words: 0, toc: [] }; chapters.push(ch); }
+      if (!ch) { ch = { pre: [], title, id: makeId(title), heading: null, blocks: [], words: 0, toc: [] }; chapters.push(ch); }
       ch.blocks.push(b);
       if (b.type === 'h') {
         ch.words += countWords(b.text);

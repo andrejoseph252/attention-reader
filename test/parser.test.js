@@ -33,7 +33,7 @@ test('blockquote depth: >, >> and > > all count', () => {
 
 test('negations, pivots, dates and citations are marked', () => {
   const h = inline('It is **NOT** so, but if 185 C.E. (Mark 8:27–33) and [Jer. 23:5–6] in 1945 do not.');
-  assert.match(h, /<strong><span class="neg">NOT<\/span><\/strong>/);
+  assert.match(h, /<strong class="neg"><span class="neg">NOT<\/span><\/strong>/);
   assert.match(h, /<span class="piv">but<\/span>/);
   assert.match(h, /<span class="piv">if<\/span>/);
   assert.match(h, /<span class="date">185 C\.E\.<\/span>/);
@@ -60,4 +60,21 @@ test('code fences are kept out of clauses', () => {
   const b = parse('# C\n\n```\n> not a clause\n```\nAfter');
   const kinds = b.chapters[0].blocks.map((x) => x.type);
   assert.deepEqual(kinds, ['code', 'group']);
+});
+
+test('stacked H1s, escaped paragraph numbers, author-bold keywords, filename title', () => {
+  const b = parse('# I\n\n# BOOK 1\n\n# Infancy\n\n1\\. Great are you,\n> **for** you made us,\n**Or** **not** at all \\*really\\*.\n\n2\\. Next', 'Confessions_Book_1__Codeshape_.md');
+  assert.equal(b.title, 'Confessions Book 1');
+  assert.equal(b.chapters.length, 1);
+  assert.deepEqual(b.chapters[0].pre, ['I', 'BOOK 1']);
+  assert.equal(b.chapters[0].title, 'Infancy');
+  const [g1, g2] = b.chapters[0].blocks;
+  assert.equal(g1.clauses[0].num, '1');
+  assert.match(g1.clauses[0].html, /^<span class="pn">1<\/span>Great/);
+  assert.equal(g1.clauses[0].text, 'Great are you,');
+  assert.match(g1.clauses[1].html, /<strong class="piv">for<\/strong>/);
+  assert.match(g1.clauses[2].html, /<strong class="piv">Or<\/strong> <strong class="neg">/);
+  assert.match(g1.clauses[2].html, /\*really\*\.$/);
+  assert.equal(g1.clauses[2].text, 'Or not at all *really*.');
+  assert.equal(g2.clauses[0].num, '2');
 });
