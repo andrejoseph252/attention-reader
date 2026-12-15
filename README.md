@@ -50,6 +50,6 @@ npm run sample             # regenerate js/sample.js after editing sample.md
 
 ## Deploy
 
-Pushing to `main` runs the tests and publishes to GitHub Pages through `.github/workflows/pages.yml`. To set it up once: Settings → Pages → Source: **GitHub Actions**. When you change the app files, bump `VERSION` in `sw.js` so installed copies update.
+Pushing to `main` runs the tests and publishes to GitHub Pages through `.github/workflows/pages.yml`. To set it up once: Settings → Pages → Source: **GitHub Actions**. Updates show on the next refresh or app launch: the service worker is network-first and only falls back to its cached copy when offline.
 
 On the iPhone, open the Pages URL in Safari, then Share → **Add to Home Screen**.

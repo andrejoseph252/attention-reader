@@ -581,6 +581,9 @@
     .catch((err) => { console.warn(err); openBook({ id: 'sample', md: CS.SAMPLE, filename: '' }); });
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // updateViaCache 'none': always fetch a fresh sw.js. Also check for a new one whenever the app comes back to the front.
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
   }
 })();
