@@ -414,3 +414,6 @@ body.dragging #dropzone { display: grid; }
 .rn-row { display: flex; gap: 10px; margin-top: 6px; }
 .bookmenu .rn-row button { flex: 1; justify-content: center; margin: 0; font-weight: 600; }
 .bookmenu .rn-row .save { background: var(--accent); color: var(--bg); }
+/* An uploaded cover is shown as it is: no spine line, gloss or edge. */
+.cover.img { border-radius: 6px; background: none; }
+.cover.img::before, .cover.img::after { content: none; }
