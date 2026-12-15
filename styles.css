@@ -402,3 +402,15 @@ body.dragging #dropzone { display: grid; }
 .bookmenu .danger.armed { background: color-mix(in srgb, var(--neg) 14%, transparent); font-weight: 600; }
 .bookmenu .cancel { justify-content: center; font-weight: 600; margin-top: 6px; background: var(--panel2); }
 @media (prefers-reduced-motion: reduce) { .bookmenu, .tile-c { transition: none; } }
+/* Rename form inside the book panel */
+.bookmenu.renaming { top: 12px; bottom: auto; transform: none; }
+.menu-open .bookmenu.renaming { animation: bm-drop .28s var(--ease); }
+@keyframes bm-drop { from { transform: translateY(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.rename { padding: 8px 8px 4px; }
+.bm-k { font-size: 17px; font-weight: 700; margin: 2px 0 14px; }
+.rename label { display: block; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin-bottom: 12px; }
+.rename input { display: block; width: 100%; margin-top: 6px; font: 17px var(--ui); color: var(--ink); background: var(--panel2); border: 1.5px solid transparent; border-radius: 12px; padding: 11px 13px; outline: none; -webkit-appearance: none; appearance: none; text-transform: none; letter-spacing: 0; }
+.rename input:focus { border-color: var(--accent); }
+.rn-row { display: flex; gap: 10px; margin-top: 6px; }
+.bookmenu .rn-row button { flex: 1; justify-content: center; margin: 0; font-weight: 600; }
+.bookmenu .rn-row .save { background: var(--accent); color: var(--bg); }

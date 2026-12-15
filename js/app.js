@@ -116,10 +116,24 @@
     $('emptySample').onclick = () => addSample().then(openBook);
   }
 
+  // A title / author the reader set in the library wins over the one in the file.
+  function applyNames(book, rec) {
+    if (!book || !rec) return;
+    if (rec.rename) book.title = rec.rename;
+    if (rec.authorRename != null) book.author = rec.authorRename;
+  }
+  function refreshBookHead() {
+    const head = document.querySelector('#book .book-head'); if (!head || !state.book) return;
+    const tmp = document.createElement('div'); tmp.innerHTML = renderBook(state.book);
+    head.replaceWith(tmp.querySelector('.book-head'));
+    document.title = state.book.title + ' · Codeshape';
+    lastHead = ''; updateHeader();
+  }
   let headObserver = null;
   function openBook(rec) {
     if (!rec) return showEmpty();
     const book = CS.parse(rec.md, rec.filename);
+    applyNames(book, rec);
     state.book = book; state.rec = rec; state.searchIndex = null; state.returnTo = null;
     lastHead = ''; // new book: always rewrite the header
     $('book').innerHTML = renderBook(book);
@@ -460,13 +474,21 @@
   }
   function addSample() {
     const rec = Object.assign({ id: 'sample', md: CS.SAMPLE, filename: '', added: Date.now() }, metaOf(CS.SAMPLE, ''));
-    return CS.books.get('sample').catch(() => null).then((had) => { if (had && had.cover) rec.cover = had.cover; return CS.books.put(rec); }).then(() => rec);
+    return CS.books.get('sample').catch(() => null).then((had) => {
+      if (had) for (const k of ['cover', 'rename', 'authorRename']) if (had[k] != null) rec[k] = had[k];
+      if (rec.rename) rec.title = rec.rename;
+      if (rec.authorRename != null) rec.author = rec.authorRename;
+      return CS.books.put(rec); }).then(() => rec);
   }
   function addMarkdown(md, filename) {
     const id = CS.hash(md);
     const rec = Object.assign({ id, md, filename: filename || '', added: Date.now() }, metaOf(md, filename));
     // Adding the same text again keeps its cover.
-    return CS.books.get(id).catch(() => null).then((had) => { if (had && had.cover) rec.cover = had.cover; return CS.books.put(rec); }).then(() => rec);
+    return CS.books.get(id).catch(() => null).then((had) => {
+      if (had) for (const k of ['cover', 'rename', 'authorRename']) if (had[k] != null) rec[k] = had[k];
+      if (rec.rename) rec.title = rec.rename;
+      if (rec.authorRename != null) rec.author = rec.authorRename;
+      return CS.books.put(rec); }).then(() => rec);
   }
   function addFiles(files) {
     const list = Array.from(files || []).filter((f) => /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type));
@@ -589,14 +611,38 @@
     $('bookMenu').innerHTML = `<div class="bm-head">${coverHTML(b, 'sm')}<div><div class="bm-t">${esc(b.title)}</div>` +
       `<div class="bm-s">${[b.author, `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}`, progressLine(b, p)].filter(Boolean).map(esc).join(' · ')}</div></div></div>` +
       `<button data-act="open"><svg viewBox="0 0 24 24"><path d="M4 5.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v13c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2z"/><path d="M12 6.7v13"/></svg>${state.rec && state.rec.id === id ? 'Keep reading' : 'Open'}</button>` +
+      `<button data-act="rename"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Rename</button>` +
       `<button data-act="cover"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/></svg>${b.cover ? 'Change cover image' : 'Choose cover image'}</button>` +
       (b.cover ? `<button data-act="uncover"><svg viewBox="0 0 24 24"><path d="M5 5l14 14"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/></svg>Use generated cover</button>` : '') +
       `<button data-act="del" class="danger"><svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/></svg><span>Delete book</span></button>` +
       `<button data-act="cancel" class="cancel">Cancel</button>`;
     $('sheet-lib').classList.add('menu-open');
   }
+  // Rename: the panel turns into a small form, moved to the top of the sheet so the keyboard can't cover it.
+  function showRename(id) {
+    const b = libBooks.find((x) => x.id === id); if (!b) return;
+    const m = $('bookMenu');
+    m.classList.add('renaming');
+    m.innerHTML = `<form class="rename" id="renameForm"><div class="bm-k">Edit details</div>` +
+      `<label>Title<input id="rnTitle" value="${esc(b.title)}" autocomplete="off" enterkeyhint="done" maxlength="160"></label>` +
+      `<label>Author<input id="rnAuthor" value="${esc(b.author || '')}" placeholder="Optional" autocomplete="off" enterkeyhint="done" maxlength="120"></label>` +
+      `<div class="rn-row"><button type="button" data-act="cancel" class="cancel">Cancel</button><button type="submit" class="save">Save</button></div></form>`;
+    const t = $('rnTitle'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+    $('renameForm').onsubmit = (e) => {
+      e.preventDefault();
+      const title = $('rnTitle').value.replace(/\s+/g, ' ').trim(), author = $('rnAuthor').value.replace(/\s+/g, ' ').trim();
+      if (!title) { $('rnTitle').focus(); return; }
+      if (document.activeElement) document.activeElement.blur();
+      closeBookMenu();
+      updateBook(id, (r) => { r.title = r.rename = title; r.author = r.authorRename = author; }).then(() => {
+        if (state.rec && state.rec.id === id) applyNames(state.book, state.rec), refreshBookHead();
+        buildLib(); toast('Saved');
+      });
+    };
+  }
   function closeBookMenu(now) {
     menuFor = null;
+    $('bookMenu').classList.remove('renaming');
     $('sheet-lib').classList.remove('menu-open');
   }
   $('bmScrim').addEventListener('click', () => closeBookMenu());
@@ -605,6 +651,7 @@
     const id = menuFor, act = btn.dataset.act;
     if (act === 'cancel') return closeBookMenu();
     if (act === 'open') { closeBookMenu(); return openFromLib(id); }
+    if (act === 'rename') return showRename(id);
     if (act === 'cover') { $('coverFile').dataset.for = id; $('coverFile').click(); return; }
     if (act === 'uncover') { closeBookMenu(); updateBook(id, (b) => { delete b.cover; }).then(buildLib); return; }
     if (act === 'del') {
