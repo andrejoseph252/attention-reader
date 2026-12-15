@@ -83,24 +83,33 @@
   <div class="sbody"><div id="pinsBody"></div></div>
 </section>
 <section class="sheet tall" id="sheet-lib" aria-label="Library">
-  <div class="shead"><div class="grab"><span></span></div><h2>Library</h2></div>
+  <div class="shead"><div class="grab"><span></span></div>
+    <div class="libhead">
+      <div><h2>Library</h2><div class="libsub" id="libSub"></div></div>
+      <button class="addbtn" id="btnAdd" aria-label="Add books"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+    </div>
+  </div>
   <div class="sbody">
-  <div class="row">
-    <button class="btn primary" id="btnAdd">Add .md files</button>
-    <button class="btn" id="btnPaste">Paste Markdown</button>
+    <div id="pasteBox" hidden>
+      <textarea id="pasteText" placeholder="Paste Codeshape Markdown here"></textarea>
+      <div class="row"><button class="btn primary" id="btnPasteAdd">Add to library</button><button class="btn" id="btnPasteCancel">Cancel</button></div>
+    </div>
+    <div id="libHero"></div>
+    <div class="libh" id="libAllH">All books</div>
+    <ul class="shelf" id="libList"></ul>
+    <div class="libfoot">
+      <div class="libactions"><button id="btnPaste">Paste Markdown</button><button id="libSample" hidden>Restore sample</button></div>
+      <p class="note" id="libNote"></p>
+      <div class="row"><button class="btn small" id="btnUpdate">Get latest version</button><span class="note" id="buildInfo"></span></div>
+    </div>
   </div>
-  <div id="pasteBox" hidden>
-    <textarea id="pasteText" placeholder="Paste Codeshape Markdown here"></textarea>
-    <div class="row"><button class="btn primary" id="btnPasteAdd">Add to library</button></div>
-  </div>
-  <ul id="libList"></ul>
-  <p class="note" id="libNote"></p>
-  <div class="row"><button class="btn small" id="btnUpdate">Get latest version</button><span class="note" id="buildInfo"></span></div>
-  </div>
+  <div class="bm-scrim" id="bmScrim"></div>
+  <div class="bookmenu" id="bookMenu" role="dialog" aria-label="Book options"></div>
 </section>
 
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn"></button></div>
 <div id="dropzone"><div>Drop .md files to add them</div></div>
+<input type="file" id="coverFile" accept="image/*" hidden>
 <input type="file" id="file" multiple accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
 
 <script src="js/parser.js?v=__BUILD__"></script>

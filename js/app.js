@@ -128,7 +128,7 @@
     state.chapters = Array.from(document.querySelectorAll('#book .chapter'));
     state.pins = kv.get('cs:pins:' + rec.id, []);
     for (const p of state.pins) if (state.clauses[p.i]) state.clauses[p.i].classList.add('pinned');
-    kv.set('cs:last', rec.id);
+    kv.set('cs:last', rec.id); kv.set('cs:opened:' + rec.id, Date.now());
     document.title = book.title + ' · Codeshape';
 
     if (headObserver) headObserver.disconnect();
@@ -456,16 +456,17 @@
   /* ================= Library ================= */
   function metaOf(md, filename) {
     const b = CS.parse(md, filename);
-    return { title: b.title, author: b.author, part: b.part, words: b.words, chapters: b.chapters.length };
+    return { title: b.title, author: b.author, part: b.part, words: b.words, chapters: b.chapters.length, clauses: b.clauses };
   }
   function addSample() {
     const rec = Object.assign({ id: 'sample', md: CS.SAMPLE, filename: '', added: Date.now() }, metaOf(CS.SAMPLE, ''));
-    return CS.books.put(rec).then(() => rec);
+    return CS.books.get('sample').catch(() => null).then((had) => { if (had && had.cover) rec.cover = had.cover; return CS.books.put(rec); }).then(() => rec);
   }
   function addMarkdown(md, filename) {
     const id = CS.hash(md);
     const rec = Object.assign({ id, md, filename: filename || '', added: Date.now() }, metaOf(md, filename));
-    return CS.books.put(rec).then(() => rec);
+    // Adding the same text again keeps its cover.
+    return CS.books.get(id).catch(() => null).then((had) => { if (had && had.cover) rec.cover = had.cover; return CS.books.put(rec); }).then(() => rec);
   }
   function addFiles(files) {
     const list = Array.from(files || []).filter((f) => /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type));
@@ -474,42 +475,161 @@
       .then((recs) => { toast(`Added ${recs.length} book${recs.length === 1 ? '' : 's'}`); closeSheet(); openBook(recs[0]); })
       .catch((err) => toast('Could not add: ' + err.message));
   }
-  function buildLib() {
-    Promise.all([CS.books.all(), CS.books.usingIndexedDB()]).then(([all, idb]) => {
-      all.sort((a, b) => (b.added || 0) - (a.added || 0));
-      const cur = state.rec && state.rec.id;
-      $('libList').className = 'list';
-      $('libList').innerHTML = all.map((b) =>
-        `<li class="${b.id === cur ? 'cur' : ''}"><div class="main" data-open="${b.id}"><div class="txt">${esc(b.title)}</div><div class="sub">${[b.author, b.part].filter(Boolean).map(esc).join(' · ')}${b.author || b.part ? ' · ' : ''}${b.chapters} ch · ~${Math.max(1, Math.round(b.words / WPM))} min${b.id === cur ? ' · reading' : ''}</div></div><button class="x" data-rm="${b.id}" aria-label="Delete ${esc(b.title)}">${X_ICON}</button></li>`).join('') +
-        (all.some((b) => b.id === 'sample') ? '' : '<li><div class="main" data-sample="1"><div class="txt">Restore the sample chapter</div><div class="sub">Shows every feature of the format</div></div></li>');
-      $('libNote').textContent = idb ? 'Books are stored on this device (IndexedDB) and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';
+  /* ---- Covers ---- */
+  // Generated covers: a cloth-bound look in one of a few muted bindings, chosen from the book id.
+  const BINDINGS = [
+    ['#1F3A2E', '#2D5242', '#F1E9D2', '#C9A45C'], ['#5A1E22', '#7B2C30', '#F3E6D3', '#E0B66B'],
+    ['#1B2A44', '#2B3E60', '#EDE6D6', '#D8B36A'], ['#A87A24', '#C89A3E', '#2A1F10', '#2A1F10'],
+    ['#3B2340', '#573259', '#F0E4EC', '#D9A7C7'], ['#164A4F', '#23686D', '#E8F0EC', '#F2C879'],
+    ['#2E3238', '#454B54', '#ECEAE4', '#B9C2CC'], ['#E6DDC8', '#F3ECDC', '#2B2620', '#9A5B08'],
+  ];
+  function coverHTML(b, cls) {
+    if (b.cover) return `<div class="cover img ${cls || ''}"><img src="${b.cover}" alt="" draggable="false"></div>`;
+    let h = 0; for (const c of String(b.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const [c1, c2, fg, ac] = BINDINGS[h % BINDINGS.length];
+    return `<div class="cover gen ${cls || ''}" style="--c1:${c1};--c2:${c2};--fg:${fg};--ac:${ac}"><div class="g">` +
+      `<div class="g-top">${esc(b.author || 'Codeshape')}</div><div class="g-title">${esc(b.title)}</div><div class="g-rule"></div>` +
+      `<div class="g-foot">${esc(b.part || '')}</div></div></div>`;
+  }
+  // Square-ish photos and screenshots are centre-cropped to a 2:3 cover and scaled down (kept small in storage).
+  function fileToCover(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const w = img.naturalWidth, h = img.naturalHeight, want = 2 / 3;
+        let sx = 0, sy = 0, sw = w, sh = h;
+        if (w / h > want) { sw = h * want; sx = (w - sw) / 2; } else { sh = w / want; sy = (h - sh) / 2; }
+        const k = Math.min(1, 600 / sw), c = document.createElement('canvas');
+        c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+        const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+        g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', 0.86));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('That image could not be read')); };
+      img.src = url;
     });
   }
-  $('libList').addEventListener('click', (e) => {
-    const rm = e.target.closest('[data-rm]');
-    if (rm) {
-      const id = rm.dataset.rm;
-      // Two taps to delete (confirm() is blocked in some embedded viewers).
-      if (rm.dataset.armed !== '1') {
-        document.querySelectorAll('[data-rm][data-armed="1"]').forEach((x) => { x.dataset.armed = ''; x.innerHTML = X_ICON; });
-        rm.dataset.armed = '1'; rm.textContent = 'Remove?'; rm.style.width = 'auto'; rm.style.color = 'var(--neg)'; rm.style.fontSize = '13px';
-        setTimeout(() => { if (rm.isConnected && rm.dataset.armed === '1') { rm.dataset.armed = ''; rm.innerHTML = X_ICON; rm.style.cssText = ''; } }, 3500);
-        return;
-      }
-      CS.books.get(id).then((b) => {
-        if (!b) return;
-        CS.books.del(id).then(() => {
-          kv.del('cs:pos:' + id); kv.del('cs:pins:' + id);
-          if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
-          buildLib();
-        });
-      });
-      return;
-    }
+  function updateBook(id, fn) {
+    return CS.books.get(id).then((b) => { if (!b) return; fn(b); if (state.rec && state.rec.id === id) fn(state.rec); return CS.books.put(b); });
+  }
+
+  /* ---- Reading progress per book (from its saved place) ---- */
+  function progressOf(b) {
+    const pos = kv.get('cs:pos:' + b.id, null);
+    const total = b.clauses || 0;
+    if (!pos || pos.top || !total) return 0;
+    return Math.min(1, (pos.i + 1) / total);
+  }
+  function progressLine(b, p) {
+    if (p >= 0.98) return 'Finished';
+    const mins = Math.max(1, Math.round(b.words * (1 - p) / WPM));
+    return p > 0 ? `${Math.round(p * 100)}% · ${mins} min left` : `New · ${mins} min`;
+  }
+
+  /* ---- Library sheet ---- */
+  let libBooks = [];
+  function buildLib() {
+    closeBookMenu(true);
+    Promise.all([CS.books.all(), CS.books.usingIndexedDB()]).then(([all, idb]) => {
+      // Older records lack a clause count; work it out once.
+      for (const b of all) if (!b.clauses) { try { b.clauses = CS.parse(b.md, b.filename).clauses; } catch {} }
+      const opened = (b) => kv.get('cs:opened:' + b.id, 0) || b.added || 0;
+      all.sort((a, b) => opened(b) - opened(a));
+      libBooks = all;
+      const cur = state.rec && all.find((b) => b.id === state.rec.id);
+      const n = all.length;
+      $('libSub').textContent = n ? `${n} book${n === 1 ? '' : 's'} · ${Math.round(all.reduce((a, b) => a + (b.words || 0), 0) / WPM / 60 * 10) / 10 || '<0.1'} h of reading` : 'No books yet';
+
+      if (cur) {
+        const p = progressOf(cur);
+        const ci = state.book ? Math.max(0, lastAbove(state.chapters, readLine() + 40)) : 0;
+        const nch = state.book ? state.book.chapters.length : cur.chapters;
+        $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}">${coverHTML(cur, 'lg')}<div class="hero-i">` +
+          `<div class="hero-k">Continue reading</div><div class="hero-t">${esc(cur.title)}</div>` +
+          (cur.author ? `<div class="hero-a">${esc(cur.author)}</div>` : '') +
+          `<div class="hero-p"><div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div><span>${progressLine(cur, p)}</span></div>` +
+          `<div class="hero-c">Chapter ${ci + 1} of ${nch}</div></div>` +
+          `<button class="more" data-more="${cur.id}" aria-label="Options for ${esc(cur.title)}">${MORE}</button></div>`;
+      } else $('libHero').innerHTML = '';
+
+      $('libAllH').hidden = !n;
+      $('libList').innerHTML = all.map((b) => {
+        const p = progressOf(b);
+        return `<li class="tile${cur && b.id === cur.id ? ' cur' : ''}" data-open="${b.id}">` +
+          `<div class="tile-c">${coverHTML(b)}${p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ''}</div>` +
+          `<div class="tile-t">${esc(b.title)}</div>` +
+          `<div class="tile-m"><span>${cur && b.id === cur.id ? 'Reading' : progressLine(b, p)}</span><button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></div></li>`;
+      }).join('') + `<li class="tile add" id="tileAdd"><div class="tile-c"><div class="cover addc"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add book</span></div></div></li>`;
+      $('libSample').hidden = all.some((b) => b.id === 'sample');
+      $('libNote').textContent = idb ? 'Books and covers are stored on this device and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';
+    });
+  }
+  const MORE = '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>';
+
+  function openFromLib(id) { CS.books.get(id).then((b) => { if (!b) return; closeSheet(); if (!state.rec || state.rec.id !== id) openBook(b); }); }
+  $('sheet-lib').addEventListener('click', (e) => {
+    const more = e.target.closest('[data-more]');
+    if (more) { e.stopPropagation(); openBookMenu(more.dataset.more); return; }
+    if (e.target.closest('#tileAdd')) { $('file').click(); return; }
     const op = e.target.closest('[data-open]');
-    if (op) { CS.books.get(op.dataset.open).then((b) => { closeSheet(); openBook(b); }); return; }
-    if (e.target.closest('[data-sample]')) addSample().then((r) => { closeSheet(); openBook(r); });
+    if (op && !e.target.closest('.bookmenu')) openFromLib(op.dataset.open);
   });
+  $('sheet-lib').addEventListener('contextmenu', (e) => {
+    const t = e.target.closest('[data-open]'); if (!t) return;
+    e.preventDefault(); openBookMenu(t.dataset.open);
+  });
+
+  /* ---- Per-book menu: cover, delete ---- */
+  let menuFor = null;
+  function openBookMenu(id) {
+    const b = libBooks.find((x) => x.id === id); if (!b) return;
+    menuFor = id;
+    const p = progressOf(b);
+    $('bookMenu').innerHTML = `<div class="bm-head">${coverHTML(b, 'sm')}<div><div class="bm-t">${esc(b.title)}</div>` +
+      `<div class="bm-s">${[b.author, `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}`, progressLine(b, p)].filter(Boolean).map(esc).join(' · ')}</div></div></div>` +
+      `<button data-act="open"><svg viewBox="0 0 24 24"><path d="M4 5.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v13c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2z"/><path d="M12 6.7v13"/></svg>${state.rec && state.rec.id === id ? 'Keep reading' : 'Open'}</button>` +
+      `<button data-act="cover"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/></svg>${b.cover ? 'Change cover image' : 'Choose cover image'}</button>` +
+      (b.cover ? `<button data-act="uncover"><svg viewBox="0 0 24 24"><path d="M5 5l14 14"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/></svg>Use generated cover</button>` : '') +
+      `<button data-act="del" class="danger"><svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/></svg><span>Delete book</span></button>` +
+      `<button data-act="cancel" class="cancel">Cancel</button>`;
+    $('sheet-lib').classList.add('menu-open');
+  }
+  function closeBookMenu(now) {
+    menuFor = null;
+    $('sheet-lib').classList.remove('menu-open');
+  }
+  $('bmScrim').addEventListener('click', () => closeBookMenu());
+  $('bookMenu').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act]'); if (!btn || !menuFor) return;
+    const id = menuFor, act = btn.dataset.act;
+    if (act === 'cancel') return closeBookMenu();
+    if (act === 'open') { closeBookMenu(); return openFromLib(id); }
+    if (act === 'cover') { $('coverFile').dataset.for = id; $('coverFile').click(); return; }
+    if (act === 'uncover') { closeBookMenu(); updateBook(id, (b) => { delete b.cover; }).then(buildLib); return; }
+    if (act === 'del') {
+      // Two taps (confirm() is blocked in some embedded viewers).
+      if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.querySelector('span').textContent = 'Tap again to delete'; btn.classList.add('armed'); return; }
+      closeBookMenu();
+      CS.books.del(id).then(() => {
+        kv.del('cs:pos:' + id); kv.del('cs:pins:' + id); kv.del('cs:opened:' + id);
+        if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
+        buildLib();
+        toast('Book deleted');
+      });
+    }
+  });
+  $('coverFile').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0], id = e.target.dataset.for;
+    e.target.value = '';
+    if (!f || !id) return;
+    closeBookMenu();
+    fileToCover(f)
+      .then((data) => updateBook(id, (b) => { b.cover = data; }))
+      .then(() => { buildLib(); toast('Cover updated'); })
+      .catch((err) => toast(err.message || 'Could not use that image'));
+  });
+  $('libSample').onclick = () => addSample().then((r) => { closeSheet(); openBook(r); });
   // Version shown in the library, and a button that drops every cached copy and reloads fresh. Books are kept (IndexedDB).
   const BUILD = (document.querySelector('meta[name="build"]') || {}).content || '';
   $('buildInfo').textContent = 'Version ' + (/^__/.test(BUILD) || !BUILD ? 'dev' : BUILD);
@@ -523,7 +643,8 @@
   };
   $('btnAdd').onclick = () => $('file').click();
   $('file').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
-  $('btnPaste').onclick = () => { $('pasteBox').hidden = !$('pasteBox').hidden; if (!$('pasteBox').hidden) $('pasteText').focus(); };
+  $('btnPaste').onclick = () => { $('pasteBox').hidden = !$('pasteBox').hidden; if (!$('pasteBox').hidden) { $('sheet-lib').querySelector('.sbody').scrollTop = 0; $('pasteText').focus(); } };
+  $('btnPasteCancel').onclick = () => { $('pasteBox').hidden = true; $('pasteText').value = ''; };
   $('btnPasteAdd').onclick = () => {
     const md = $('pasteText').value;
     if (!md.trim()) return;
@@ -566,7 +687,7 @@
   $('where').onclick = () => openSheet('toc');
   $('scrim').addEventListener('click', closeSheet);
   addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeSheet();
+    if (e.key === 'Escape') { if ($('sheet-lib').classList.contains('menu-open')) closeBookMenu(); else closeSheet(); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.book) { e.preventDefault(); openSheet('search'); }
   });
   // Drag a sheet (OnTrack pattern). Undecided until the finger moves 6px: a horizontal move is left to
@@ -579,7 +700,7 @@
     let g = null;
     sh.addEventListener('touchstart', (e) => {
       if (!sh.classList.contains('open') || e.touches.length !== 1) { g = null; return; }
-      if (e.target.closest('input, textarea, select')) { g = null; return; }
+      if (e.target.closest('input, textarea, select, .bookmenu, .bm-scrim')) { g = null; return; }
       const t = e.touches[0], now = performance.now();
       g = { x0: t.clientX, y0: t.clientY, mode: null, head: !!e.target.closest('.shead'), d: 0, ly: t.clientY, lt: now, v: 0 };
     }, { passive: true });
