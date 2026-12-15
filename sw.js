@@ -1,5 +1,5 @@
 /* Offline support: app shell precached, then stale-while-revalidate for same-origin GETs. Bump VERSION on release. */
-const VERSION = 'codeshape-v1';
+const VERSION = 'codeshape-v2';
 const SHELL = ['./', 'index.html', 'styles.css', 'js/parser.js', 'js/store.js', 'js/sample.js', 'js/app.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

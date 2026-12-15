@@ -29,7 +29,7 @@
 
   function applySettings(keepPlace) {
     const anchor = keepPlace && state.book ? topClause() : -1;
-    html.dataset.theme = S.theme; html.dataset.mode = S.mode; html.dataset.font = S.font; html.dataset.hl = S.hl;
+    html.dataset.skin = S.theme; html.dataset.mode = S.mode; html.dataset.font = S.font; html.dataset.hl = S.hl;
     html.style.setProperty('--fs', S.fs + 'px');
     html.style.setProperty('--lh', S.lh);
     html.style.setProperty('--indent', S.indent + 'px');
@@ -475,8 +475,15 @@
     const rm = e.target.closest('[data-rm]');
     if (rm) {
       const id = rm.dataset.rm;
+      // Two taps to delete (confirm() is blocked in some embedded viewers).
+      if (rm.dataset.armed !== '1') {
+        document.querySelectorAll('[data-rm][data-armed="1"]').forEach((x) => { x.dataset.armed = ''; x.innerHTML = X_ICON; });
+        rm.dataset.armed = '1'; rm.textContent = 'Remove?'; rm.style.width = 'auto'; rm.style.color = 'var(--neg)'; rm.style.fontSize = '13px';
+        setTimeout(() => { if (rm.isConnected && rm.dataset.armed === '1') { rm.dataset.armed = ''; rm.innerHTML = X_ICON; rm.style.cssText = ''; } }, 3500);
+        return;
+      }
       CS.books.get(id).then((b) => {
-        if (!b || !confirm(`Remove “${b.title}” from this device? Pins and position go too.`)) return;
+        if (!b) return;
         CS.books.del(id).then(() => {
           kv.del('cs:pos:' + id); kv.del('cs:pins:' + id);
           if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
