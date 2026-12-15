@@ -86,7 +86,7 @@
 
   function renderBook(book) {
     const n = book.chapters.length;
-    let h = `<header class="book-head"><h1 class="t">${esc(book.title)}</h1><div class="m">${[book.author, book.part].filter(Boolean).map(esc).join(' · ')}${book.author || book.part ? ' · ' : ''}${n} chapter${n === 1 ? '' : 's'} · ~${Math.max(1, Math.round(book.words / WPM))} min</div></header>`;
+    let h = `<header class="book-head"><h1 class="t">${esc(book.title)}</h1>${book.author || book.part ? `<div class="m">${[book.author, book.part].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}<div class="m">${[`${n} chapter${n === 1 ? '' : 's'}`, `~${Math.max(1, Math.round(book.words / WPM))} min read`].map((x) => `<span>${x}</span>`).join('')}</div></header>`;
     book.chapters.forEach((ch, k) => {
       h += `<section class="chapter" id="ch-${k}" data-ch="${k}" data-words="${ch.words}">`;
       if (ch.heading) h += `<h1 id="${ch.heading.id}" data-ch="${k}"><span class="kicker">Chapter ${k + 1}</span>${ch.heading.html}</h1>`;
@@ -203,13 +203,16 @@
     const key = ci + '|' + sec;
     if (key !== lastHead) {
       lastHead = key;
-      $('hChap').textContent = state.book.chapters.length > 1 ? `Ch ${ci + 1} · ${ch.title}` : state.book.title;
+      // Line 1 gives the wider context, line 2 the most specific place; never the same text twice.
+      const multi = state.book.chapters.length > 1;
+      $('hChap').textContent = sec ? (multi ? `${ci + 1} · ${ch.title}` : state.book.title) : (multi ? `Chapter ${ci + 1} of ${state.book.chapters.length}` : state.book.title);
       $('hSec').textContent = sec || ch.title;
     }
     const r = chEl.getBoundingClientRect();
     const span = Math.max(1, r.height - (innerHeight - line));
     const p = Math.min(1, Math.max(0, (line - r.top) / span));
     const left = Math.ceil(ch.words * (1 - p) / WPM);
+    $('top').style.setProperty('--p', p.toFixed(3));
     $('hProg').innerHTML = p >= 0.995 ? '<b>Done</b><br>chapter' : `<b>${Math.round(p * 100)}%</b><br>~${left} min left`;
   }
 
