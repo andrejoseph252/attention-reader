@@ -468,9 +468,10 @@
   $('results').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) jumpWithReturn(+li.dataset.i); });
 
   /* ================= Library ================= */
+  const META_V = 2; // bump when the parser changes what a book's title / counts come out as
   function metaOf(md, filename) {
     const b = CS.parse(md, filename);
-    return { title: b.title, author: b.author, part: b.part, words: b.words, chapters: b.chapters.length, clauses: b.clauses };
+    return { title: b.title, author: b.author, part: b.part, words: b.words, chapters: b.chapters.length, clauses: b.clauses, metaV: META_V };
   }
   function addSample() {
     const rec = Object.assign({ id: 'sample', md: CS.SAMPLE, filename: '', added: Date.now() }, metaOf(CS.SAMPLE, ''));
@@ -555,7 +556,17 @@
     closeBookMenu(true);
     Promise.all([CS.books.all(), CS.books.usingIndexedDB()]).then(([all, idb]) => {
       // Older records lack a clause count; work it out once.
-      for (const b of all) if (!b.clauses) { try { b.clauses = CS.parse(b.md, b.filename).clauses; } catch {} }
+      // Books added by an older version keep the title etc. worked out back then; refresh them once
+      // with the current parser (a title or author the reader typed in is kept).
+      for (const b of all) if (b.metaV !== META_V) {
+        try {
+          const m = metaOf(b.md, b.filename);
+          Object.assign(b, m, { metaV: META_V });
+          if (b.rename) b.title = b.rename;
+          if (b.authorRename != null) b.author = b.authorRename;
+          CS.books.put(b);
+        } catch {}
+      }
       const opened = (b) => kv.get('cs:opened:' + b.id, 0) || b.added || 0;
       all.sort((a, b) => opened(b) - opened(a));
       libBooks = all;
