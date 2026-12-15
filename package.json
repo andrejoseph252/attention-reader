@@ -1,0 +1,1 @@
+{ "name": "attention-reader", "private": true, "type": "commonjs", "scripts": { "test": "node --test test/parser.test.js" } }
