@@ -448,6 +448,9 @@
   function onScroll() {
     ticking = false;
     const y = scroller.scrollTop, dy = y - lastY;
+    // A long smooth jump (Contents, search, a pin) can outlast its grace period: while it keeps
+    // moving, keep treating it as ours so it doesn't hide the bars halfway.
+    if (Date.now() < state.progScrollUntil) state.progScrollUntil = Math.max(state.progScrollUntil, Date.now() + 150);
     if (S.autohide && !document.body.classList.contains('sheet-open') && Date.now() > state.progScrollUntil) {
       if (dy > 6 && y > 80) setChrome(false);
       else if (dy < -6) setChrome(true);
