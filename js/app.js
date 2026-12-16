@@ -31,12 +31,12 @@
   const THEME_BG = { oled: '#000000', slate: '#141518', sepia: '#F6F1E7', day: '#FFFFFF' };
   const THEMES = [['oled', 'OLED', '#000', '#E5E5EA'], ['sepia', 'Sepia', '#F6F1E7', '#24211C'], ['day', 'Daylight', '#fff', '#1C1C1E'], ['slate', 'Slate', '#141518', '#B9BCC4']];
   // Each skin's own accent, and the named swatch it matches (left out of the list for that skin).
-  const THEME_ACCENT = { oled: ['#F5B041', 'amber'], slate: ['#D9A441', 'amber'], sepia: ['#9A5B08', 'amber'], day: ['#0A66D8', 'blue'] };
+  const THEME_ACCENT = { oled: ['#F5B041', 'amber'], slate: ['#D9A441', 'amber'], sepia: ['#874F06', 'amber'], day: ['#0A66D8', 'blue'] };
   const DARK = { oled: true, slate: true, sepia: false, day: false };
   // Accent colours: a light tone for the dark skins and a deeper one for the light skins, so buttons
   // and the progress line keep their contrast. Chosen per skin.
-  const ACCENTS = [['amber', 'Amber', '#F5B041', '#9A5B08'], ['blue', 'Blue', '#6AAEFF', '#0A66D8'], ['green', 'Green', '#4CCB98', '#1D7A4E'],
-    ['rose', 'Rose', '#FF8AA6', '#C2305A'], ['violet', 'Violet', '#B9A2FF', '#6B4BC8'], ['graphite', 'Graphite', '#C7C7CC', '#48484A']];
+  const ACCENTS = [['amber', 'Amber', '#F5B041', '#874F06'], ['blue', 'Blue', '#6AAEFF', '#095EC8'], ['green', 'Green', '#4CCB98', '#1A7046'],
+    ['rose', 'Rose', '#FF8AA6', '#B42952'], ['violet', 'Violet', '#B9A2FF', '#6B4BC8'], ['graphite', 'Graphite', '#C7C7CC', '#48484A']];
   const COLW = { narrow: '34rem', medium: '40rem', wide: '52rem' };
   const px = (v) => v + 'px', em = (d) => (v) => (+v).toFixed(d) + 'em';
   const SECTIONS = [

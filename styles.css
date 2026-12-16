@@ -17,9 +17,9 @@
   --ease: cubic-bezier(.2, .8, .2, 1);
 }
 [data-skin="oled"]  { --bg:#000000; --ink:#E5E5EA; --dim:#8E8E93; --faint:#48484A; --rail:#2C2C2E; --neg:#FF6B8B; --piv:#F5B041; --meta:#8FA8C8; --chip:rgba(120,140,170,.10); --accent:#F5B041; --panel:#111113; --panel2:#1C1C1E; --line:#2C2C2E; --pin:rgba(245,176,65,.10); --pulse:rgba(245,176,65,.26); --glass:rgba(0,0,0,.72); color-scheme:dark; }
-[data-skin="slate"] { --bg:#141518; --ink:#B9BCC4; --dim:#7C808A; --faint:#3D4048; --rail:#2A2D33; --neg:#E07A8F; --piv:#D9A441; --meta:#8C9DB5; --chip:rgba(140,157,181,.09); --accent:#D9A441; --panel:#1B1D21; --panel2:#24272C; --line:#2A2D33; --pin:rgba(217,164,65,.10); --pulse:rgba(217,164,65,.24); --glass:rgba(20,21,24,.78); color-scheme:dark; }
-[data-skin="sepia"] { --bg:#F6F1E7; --ink:#24211C; --dim:#7A7166; --faint:#BDB3A3; --rail:#DDD3C1; --neg:#B23A48; --piv:#9A5B08; --meta:#5B6B7D; --chip:rgba(91,107,125,.09); --accent:#9A5B08; --panel:#EFE8DA; --panel2:#E6DDCB; --line:#DDD3C1; --pin:rgba(154,91,8,.10); --pulse:rgba(154,91,8,.22); --glass:rgba(246,241,231,.82); color-scheme:light; }
-[data-skin="day"]   { --bg:#FFFFFF; --ink:#1C1C1E; --dim:#6E6E73; --faint:#C7C7CC; --rail:#E5E5EA; --neg:#D1345B; --piv:#B26A00; --meta:#4A6385; --chip:rgba(74,99,133,.08); --accent:#0A66D8; --panel:#F9F9FB; --panel2:#EFEFF4; --line:#E5E5EA; --pin:rgba(10,102,216,.08); --pulse:rgba(10,102,216,.18); --glass:rgba(255,255,255,.82); color-scheme:light; }
+[data-skin="slate"] { --bg:#141518; --ink:#B9BCC4; --dim:#8E929C; --faint:#3D4048; --rail:#2A2D33; --neg:#E07A8F; --piv:#D9A441; --meta:#8C9DB5; --chip:rgba(140,157,181,.09); --accent:#D9A441; --panel:#1B1D21; --panel2:#24272C; --line:#2A2D33; --pin:rgba(217,164,65,.10); --pulse:rgba(217,164,65,.24); --glass:rgba(20,21,24,.78); color-scheme:dark; }
+[data-skin="sepia"] { --bg:#F6F1E7; --ink:#24211C; --dim:#675F54; --faint:#BDB3A3; --rail:#DDD3C1; --neg:#B23A48; --piv:#874F06; --meta:#4E5D6F; --chip:rgba(78,93,111,.09); --accent:#874F06; --panel:#EFE8DA; --panel2:#E6DDCB; --line:#DDD3C1; --pin:rgba(135,79,6,.10); --pulse:rgba(135,79,6,.22); --glass:rgba(246,241,231,.82); color-scheme:light; }
+[data-skin="day"]   { --bg:#FFFFFF; --ink:#1C1C1E; --dim:#636368; --faint:#C7C7CC; --rail:#E5E5EA; --neg:#D1345B; --piv:#9C5C00; --meta:#4A6385; --chip:rgba(74,99,133,.08); --accent:#0A66D8; --panel:#F9F9FB; --panel2:#EFEFF4; --line:#E5E5EA; --pin:rgba(10,102,216,.08); --pulse:rgba(10,102,216,.18); --glass:rgba(255,255,255,.82); color-scheme:light; }
 
 @supports (height: 100dvh) { :root { --app-h: 100dvh; } }
 /* Home-screen app: guarantee room for the status bar + Dynamic Island and the home indicator. */
@@ -204,16 +204,24 @@ blockquote { margin: 0; min-width: 0; }
 /* ---------- Highlights & notes ----------
    Translucent backgrounds, tuned per skin family, so the negation / pivot colours and the rails show
    through unchanged in every reading mode. */
-[data-skin="oled"], [data-skin="slate"] { --hl-yellow: rgba(236,190,64,.30); --hl-green: rgba(88,190,122,.28); --hl-blue: rgba(96,152,240,.32); --hl-pink: rgba(236,112,156,.30); --hl-purple: rgba(160,130,240,.34); }
-[data-skin="sepia"], [data-skin="day"] { --hl-yellow: rgba(246,196,36,.42); --hl-green: rgba(96,196,120,.32); --hl-blue: rgba(96,156,245,.28); --hl-pink: rgba(240,118,165,.28); --hl-purple: rgba(158,122,240,.26); }
+[data-skin="oled"], [data-skin="slate"] { --hl-yellow: rgba(236,190,64,.25); --hl-green: rgba(88,190,122,.24); --hl-blue: rgba(96,152,240,.28); --hl-pink: rgba(236,112,156,.25); --hl-purple: rgba(160,130,240,.29); }
+/* Slate is the low-glare skin: its text is dimmer, so its highlights are lighter too. */
+[data-skin="slate"] { --hl-yellow: rgba(236,190,64,.19); --hl-green: rgba(88,190,122,.19); --hl-blue: rgba(96,152,240,.22); --hl-pink: rgba(236,112,156,.2); --hl-purple: rgba(160,130,240,.23); }
+[data-skin="sepia"], [data-skin="day"] { --hl-yellow: rgba(246,196,36,.36); --hl-green: rgba(96,196,120,.28); --hl-blue: rgba(96,156,245,.24); --hl-pink: rgba(240,118,165,.24); --hl-purple: rgba(158,122,240,.22); }
+/* Coloured words keep their hue on a highlight but move a little toward the text colour, so they stay
+   readable (WCAG AA) on every highlight colour in every skin. */
 mark.hl { color: inherit; background: none; padding: .05em 0; border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+mark.hl:not(.hl-none) { color: color-mix(in srgb, currentColor 72%, var(--t-ink, var(--ink)));
+  --t-neg: color-mix(in srgb, color-mix(in srgb, var(--neg) 72%, var(--ink)) var(--tb, 100%), var(--bg));
+  --t-piv: color-mix(in srgb, color-mix(in srgb, var(--piv) 72%, var(--ink)) var(--tb, 100%), var(--bg));
+  --t-meta: color-mix(in srgb, color-mix(in srgb, var(--meta) 50%, var(--ink)) var(--tb, 100%), var(--bg)); }
 mark.hl-yellow { background: var(--hl-yellow); }
 mark.hl-green { background: var(--hl-green); }
 mark.hl-blue { background: var(--hl-blue); }
 mark.hl-pink { background: var(--hl-pink); }
 mark.hl-purple { background: var(--hl-purple); }
 mark.hl-none { text-decoration: underline dotted; text-decoration-color: var(--t-dim, var(--dim)); text-decoration-thickness: 1.5px; text-underline-offset: .22em; }
-mark.hl mark.hl { padding: 0; }
+mark.hl mark.hl { padding: 0; color: inherit; }
 /* Note marker after a noted passage; its touch area is larger than it looks. */
 .nm { position: relative; display: inline-grid; place-items: center; width: 1.15em; height: 1.1em; margin-left: .15em; vertical-align: -.1em; border-radius: 4px; color: var(--accent); -webkit-user-select: none; user-select: none; }
 .nm::before { content: ""; position: absolute; inset: -12px -10px; }
