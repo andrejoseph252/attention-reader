@@ -32,7 +32,7 @@ Bold, italics, links and code work as usual. See `sample.md`, which also loads o
 
 ## Using it
 
-- **Bottom bar:** Library, `Aa` (reading settings), Contents, Search, Saved context. Tapping the header (chapter, section and progress) also opens Contents.
+- **Bottom bar:** Library, `Aa` (reading settings), Contents, Search, Annotations. Tapping the header (chapter, section and progress) also opens Contents.
 - **Library** (books button, left of the bottom bar): add several `.md` files at once, or paste Markdown. Books are kept on the device in IndexedDB and work offline. You can also drag files onto the page on a desktop or iPad.
 - **Reading settings (`Aa`):** a live preview, and sections you can jump between:
   - *Text:* reading mode (Codeshape, Soft scan, Prose), font, size, line height, left or justified (with hyphenation).
@@ -41,9 +41,11 @@ Bold, italics, links and code work as usual. See `sample.md`, which also loads o
   - *Highlights:* style (color, muted, bold only), and negations, pivots, dates & citations each on or off.
   - *Controls:* hide the bars while reading, what a tap on the page does (show the bars, or turn pages: left third back, right third forward), progress for the chapter or the whole book, reading speed for the minutes left, keep the screen on (where the browser supports it).
   - *Reset to defaults*, with Undo. Everything is saved on the device.
-- **Gestures:** tap the page to show or hide the controls; they also hide when you scroll down and come back when you scroll up. Double-tap or press and hold a clause to pin it. With a keyboard, the arrow keys, Page Up / Down and the space bar turn pages.
-- **Search** tolerates typos. Tapping a result pulses that clause, and a toast offers *Return to previous spot*.
-- **Memory:** your position, settings and pins are saved per book.
+- **Highlights and notes:** select text (press and hold on iPhone) and a bar appears below it: five highlight colours, Note and Copy. Tap a highlight to change its colour, add a note, copy or remove it. A note can also go on a passage without colour. A small marker follows each noted passage; tap it to read or edit the note. Highlights can cover part of a clause or run across several; they are anchored to clause and character positions (with the quoted text as a check), so they stay put through reading modes, fonts, sizes and reloads.
+- **Annotations** (bookmark button): pins, highlights and notes in book order, grouped by chapter, with filters (All / Highlights / Notes / Pins). Tap an entry to jump there (with *Return to previous spot*), edit its note, or delete it (with Undo). **Export** sends them as Markdown to the share sheet, or copies them (with a Download option) where there is no share sheet.
+- **Gestures:** tap the page to show or hide the controls; they also hide when you scroll down and come back when you scroll up. Double-tap a clause to pin it; press and hold selects text. With a keyboard, the arrow keys, Page Up / Down and the space bar turn pages.
+- **Search** tolerates typos and also looks through your notes (switch off with *Include notes*). Tapping a result pulses that clause, and a toast offers *Return to previous spot*.
+- **Memory:** your position, pins, highlights and notes are saved per book on this device (deleting a book removes them); settings are shared by all books.
 
 ## Develop
 

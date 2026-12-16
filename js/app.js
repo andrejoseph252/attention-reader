@@ -247,7 +247,7 @@
   /* ================= State ================= */
   const state = {
     book: null, rec: null, clauses: [], headings: [], chapters: [], searchIndex: null,
-    pins: [], chromeHidden: false, progScrollUntil: 0, returnTo: null, wordsBefore: [], totalWords: 0,
+    pins: [], anns: [], annFilter: 'all', chromeHidden: false, progScrollUntil: 0, returnTo: null, wordsBefore: [], totalWords: 0,
   };
 
   /* ================= Rendering ================= */
@@ -295,7 +295,8 @@
   }
 
   function showEmpty() {
-    state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = [];
+    state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = []; state.pins = [];
+    hideBar();
     $('book').innerHTML = '<div class="empty"><b>Your library is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd">Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
     $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = '';
     $('emptyAdd').onclick = () => $('file').click();
@@ -330,6 +331,10 @@
     let acc = 0; state.wordsBefore = book.chapters.map((c) => { const b = acc; acc += c.words || 0; return b; }); state.totalWords = acc;
     state.pins = kv.get('cs:pins:' + rec.id, []);
     for (const p of state.pins) if (state.clauses[p.i]) state.clauses[p.i].classList.add('pinned');
+    // Highlights and notes are painted into the fresh page; an anchor the text moved under is saved again.
+    hideBar();
+    state.anns = loadAnns(rec.id);
+    if (M.paint(state.clauses, state.anns)) saveAnns();
     kv.set('cs:last', rec.id); kv.set('cs:opened:' + rec.id, Date.now());
     document.title = book.title + ' · Codeshape';
 
@@ -459,36 +464,33 @@
     lastY = y;
     updateHeader();
     savePosSoon();
+    if (bar.mode) placeBar();
     wakePoke();
   }
   scroller.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   addEventListener('resize', () => updateHeader());
 
-  /* ================= Taps: single = chrome, double / long-press = pin ================= */
+  /* ================= Taps ================= */
+  // Single tap: bars (or page turns). Double-tap a clause: pin it. Press and hold: the system's own
+  // text selection, which leads to the highlight bar. Tap a highlight: its bar (colour, note, copy, remove).
   const reader = scroller;
   let press = null, lastTap = { t: 0, x: 0, y: 0, cl: null }, tapTimer = null;
   reader.addEventListener('pointerdown', (e) => {
     if (e.button > 0) return;
-    const cl = e.target.closest('.cl');
-    press = { x: e.clientX, y: e.clientY, cl, fired: false, moved: false, timer: null };
-    if (cl && e.pointerType !== 'mouse') {
-      press.timer = setTimeout(() => {
-        if (!press || press.moved) return;
-        press.fired = true;
-        const sel = window.getSelection(); if (sel) sel.removeAllRanges();
-        togglePin(cl);
-      }, 520);
-    }
+    press = { x: e.clientX, y: e.clientY, cl: e.target.closest('.cl'), moved: false };
   });
   reader.addEventListener('pointermove', (e) => {
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) { press.moved = true; clearTimeout(press.timer); }
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) press.moved = true;
   });
-  reader.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; });
+  reader.addEventListener('pointercancel', () => { press = null; });
   reader.addEventListener('pointerup', (e) => {
     if (!press) return;
-    const p = press; press = null; clearTimeout(p.timer);
-    if (p.moved || p.fired) return;
+    const p = press; press = null;
+    if (p.moved) return;
     if (e.target.closest('a, button, input, summary, .chapnav')) return;
+    const mk = e.target.closest('mark.hl');
+    // A tap while a highlight's bar is open closes it (and does nothing else unless it hits a highlight).
+    if (bar.mode === 'hl') { hideBar(); if (!mk) { lastTap = { t: 0, cl: null }; return; } }
     const sel = window.getSelection();
     if (sel && String(sel).length > 1 && !p.cl) return;
     const now = Date.now();
@@ -504,6 +506,7 @@
     // Wait out a possible double-tap on a clause (pin). A side tap away from any clause turns the
     // page at once, so quick taps there turn several pages.
     const zone = tapZone(e.clientX);
+    if (mk) { const id = mk.dataset.h; tapTimer = setTimeout(() => showHlBar(id), 280); return; }
     tapTimer = setTimeout(() => (zone ? turnPage(zone) : setChrome(state.chromeHidden)), zone && !p.cl ? 0 : 280);
   });
   reader.addEventListener('pointerdown', () => wakePoke(), { passive: true });
@@ -524,15 +527,23 @@
     scroller.scrollBy({ top: dir * step, behavior: reduceMotion() ? 'auto' : 'smooth' });
   }
   reader.addEventListener('dblclick', (e) => { if (e.target.closest('.cl')) e.preventDefault(); });
-  reader.addEventListener('contextmenu', (e) => { if (e.target.closest('.cl') && press) e.preventDefault(); });
 
   reader.addEventListener('click', (e) => {
+    const nm = e.target.closest('.nm');
+    if (nm) { e.preventDefault(); clearTimeout(tapTimer); openNote({ id: nm.dataset.h }); return; }
     const go = e.target.closest('.chapnav button');
     if (go && !go.disabled) { const ch = state.chapters[+go.dataset.go]; if (ch) { state.progScrollUntil = Date.now() + 900; ch.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
   });
 
   /* ================= Pins ================= */
+  // A pin keeps a whole clause (double-tap). Highlights and notes are anchored to any span of text
+  // (see js/marks.js). All three are listed together in the Annotations sheet.
+  const M = CS.marks;
   function savePins() { kv.set('cs:pins:' + state.rec.id, state.pins); }
+  function pinRecord(cl) {
+    const i = +cl.dataset.i, hk = headingFor(cl), chi = +cl.closest('.chapter').dataset.ch;
+    return { i, text: M.clauseText(cl).trim(), ch: state.book.chapters[chi].title, sec: hk >= 0 ? state.headings[hk].textContent : '', t: Date.now() };
+  }
   function togglePin(cl) {
     if (!state.rec) return;
     const i = +cl.dataset.i;
@@ -543,29 +554,288 @@
       cl.classList.remove('pinned'); savePins();
       toast('Pin removed', 'Undo', () => { state.pins.push(removed); state.pins.sort((a, b) => a.i - b.i); cl.classList.add('pinned'); savePins(); });
     } else {
-      const hk = headingFor(cl);
-      const chi = +cl.closest('.chapter').dataset.ch;
-      state.pins.push({ i, text: cl.textContent.trim(), ch: state.book.chapters[chi].title, sec: hk >= 0 ? state.headings[hk].textContent : '', t: Date.now() });
+      state.pins.push(pinRecord(cl));
       state.pins.sort((a, b) => a.i - b.i);
       cl.classList.add('pinned'); savePins();
-      toast('Pinned to Saved context', 'Undo', () => togglePinSilently(cl));
+      toast('Pinned', 'Undo', () => togglePinSilently(cl));
     }
   }
   function togglePinSilently(cl) {
     const i = +cl.dataset.i; state.pins = state.pins.filter((p) => p.i !== i); cl.classList.remove('pinned'); savePins();
   }
-  function buildPins() {
-    if (!state.book) { $('pinsBody').innerHTML = emptyHint('pin', 'No book open', 'Open a book from the library to pin passages.'); return; }
-    if (!state.pins.length) { $('pinsBody').innerHTML = emptyHint('pin', 'Nothing pinned yet', '<b>Double-tap</b> a clause, or <b>press and hold</b> it, to keep it here with its place in the book.'); return; }
-    $('pinsBody').innerHTML = '<ul class="list">' + state.pins.map((p) =>
-      `<li><div class="main" data-i="${p.i}"><div class="loc">${esc(p.ch)}${p.sec && p.sec !== p.ch ? ' › ' + esc(p.sec) : ''}</div><div class="txt">${esc(p.text)}</div></div><button class="x" data-del="${p.i}" aria-label="Remove pin">${X_ICON}</button></li>`).join('') + '</ul>';
+
+  /* ================= Highlights & notes ================= */
+  const annKey = (id) => 'cs:hl:' + id;
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const swatch = (c) => (M.COLORS.find((x) => x[0] === c) || [])[2] || '';
+  function loadAnns(id) {
+    const raw = kv.get(annKey(id), []);
+    const okPt = (p) => p && Number.isInteger(p.i) && Number.isInteger(p.o) && p.i >= 0 && p.o >= 0;
+    return (Array.isArray(raw) ? raw : []).filter((a) => a && a.id && okPt(a.s) && okPt(a.e) && typeof a.text === 'string');
   }
+  function saveAnns() { if (state.rec) kv.set(annKey(state.rec.id), state.anns.map(({ orphan, ...a }) => a)); }
+  const findAnn = (id) => state.anns.find((a) => a.id === id);
+  // Paint again just the clauses these annotations (old and new versions) touch.
+  function repaint(...anns) {
+    const idx = new Set(); for (const a of anns) for (const i of M.span(a)) idx.add(i);
+    if (M.paint(state.clauses, state.anns, idx)) saveAnns();
+  }
+  function addAnn(a) { state.anns.push(a); saveAnns(); repaint(a); refreshAnnSheet(); }
+  function updateAnn(id, fn) {
+    const a = findAnn(id); if (!a) return;
+    const before = clone(a); fn(a); a.t = Date.now(); saveAnns(); repaint(before, a); refreshAnnSheet();
+  }
+  function removeAnn(id, msg) {
+    const at = state.anns.findIndex((a) => a.id === id); if (at < 0) return;
+    const [gone] = state.anns.splice(at, 1);
+    saveAnns(); repaint(gone); refreshAnnSheet();
+    toast(msg || (gone.c ? 'Highlight removed' : 'Note deleted'), 'Undo', () => { if (!findAnn(gone.id)) addAnn(gone); });
+  }
+  function refreshAnnSheet() { if (openId === 'pins') buildAnns(); }
+
+  /* ---- The highlight bar: shown under a text selection, or over a highlight that was tapped ---- */
+  // It sits below the selection where there is room, so the iOS edit menu (above it) stays clear.
+  const bar = { el: $('selbar'), mode: null, sel: null, id: null };
+  const BAR_ICONS = {
+    note: M.NOTE_SVG,
+    copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>',
+    del: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/></svg>',
+  };
+  function barHTML(cur, withDel) {
+    return M.COLORS.map(([c, name, hex]) => `<button class="swb" data-color="${c}" aria-label="${name} highlight" aria-pressed="${cur === c}" style="--c:${hex}"><i></i></button>`).join('') +
+      '<span class="sep" aria-hidden="true"></span>' +
+      `<button data-act="note" aria-label="Note">${BAR_ICONS.note}</button><button data-act="copy" aria-label="Copy">${BAR_ICONS.copy}</button>` +
+      (withDel ? `<button data-act="del" class="del" aria-label="Remove highlight">${BAR_ICONS.del}</button>` : '');
+  }
+  function barRects() {
+    if (bar.mode === 'hl') return M.rects(document, bar.id);
+    const sel = getSelection();
+    return sel && sel.rangeCount && !sel.isCollapsed ? Array.from(sel.getRangeAt(0).getClientRects()).filter((r) => r.width || r.height) : [];
+  }
+  function placeBar() {
+    if (!bar.mode) return;
+    const rs = barRects(); if (!rs.length) { hideBar(); return; }
+    const el = bar.el, bw = el.offsetWidth, bh = el.offsetHeight;
+    const first = rs[0], last = rs[rs.length - 1];
+    const topMin = (state.chromeHidden ? $('sbar').offsetHeight : $('top').getBoundingClientRect().bottom) + 8;
+    const pill = $('pill').getBoundingClientRect();
+    const botMax = (state.chromeHidden ? scroller.clientHeight - 16 : pill.top - 10);
+    let y = last.bottom + 16;
+    if (y + bh > botMax) y = first.top - bh - 16;
+    y = Math.max(topMin, Math.min(y, botMax - bh));
+    const cx = (bar.mode === 'sel' ? last.left + last.width / 2 : (first.left + last.right) / 2);
+    const x = Math.max(8, Math.min(innerWidth - bw - 8, cx - bw / 2));
+    el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+  function showBar(mode, data) {
+    bar.mode = mode; bar.sel = mode === 'sel' ? data : null; bar.id = mode === 'hl' ? data : null;
+    const a = mode === 'hl' ? findAnn(data) : null;
+    bar.el.innerHTML = barHTML(a ? a.c : null, !!a);
+    bar.el.classList.add('show');
+    placeBar();
+  }
+  function hideBar() { bar.mode = null; bar.sel = null; bar.id = null; bar.el.classList.remove('show'); }
+  function showHlBar(id) { if (findAnn(id)) showBar('hl', id); }
+
+  // Text selection in the book -> anchor -> bar. Debounced: iOS fires this many times while the
+  // handles are dragged.
+  let selT = null;
+  document.addEventListener('selectionchange', () => { clearTimeout(selT); selT = setTimeout(onSelection, 200); });
+  function onSelection() {
+    if (openId || !state.book) return;
+    const sel = getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) { if (bar.mode === 'sel') hideBar(); return; }
+    const r = sel.getRangeAt(0);
+    const anchor = $('book').contains(r.commonAncestorContainer) ? M.rangeToAnchor(state.clauses, r) : null;
+    if (!anchor) { if (bar.mode === 'sel') hideBar(); return; }
+    showBar('sel', anchor);
+  }
+  // Keep the selection while a bar button is pressed.
+  bar.el.addEventListener('pointerdown', (e) => e.preventDefault());
+  bar.el.addEventListener('mousedown', (e) => e.preventDefault());
+  bar.el.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const mode = bar.mode, sel = bar.sel, id = bar.id;
+    const a = id ? findAnn(id) : null;
+    const text = a ? a.text : sel ? sel.text : '';
+    if (b.dataset.color) {
+      const c = b.dataset.color;
+      if (a) { updateAnn(a.id, (x) => { x.c = c; }); hideBar(); return; }
+      if (!sel) return;
+      // Re-colouring a selection that lies inside one highlight changes that highlight.
+      const inside = state.anns.find((x) => x.c && cmpPt(x.s, sel.s) <= 0 && cmpPt(sel.e, x.e) <= 0);
+      if (inside) updateAnn(inside.id, (x) => { x.c = c; });
+      else addAnn({ id: newId(), s: sel.s, e: sel.e, text: sel.text, c, note: '', t: Date.now() });
+      clearSelection(); hideBar(); return;
+    }
+    const act = b.dataset.act;
+    if (act === 'copy') { copyText(text); if (mode === 'sel') clearSelection(); hideBar(); return; }
+    if (act === 'note') { if (a) openNote({ id: a.id }); else if (sel) { clearSelection(); openNote({ pending: sel }); } return; }
+    if (act === 'del' && a) { hideBar(); removeAnn(a.id); }
+  });
+  const cmpPt = (p, q) => p.i - q.i || p.o - q.o;
+  function clearSelection() { const s = getSelection(); if (s) s.removeAllRanges(); }
+
+  function copyText(t) {
+    const done = () => toast('Copied');
+    const fallback = () => {
+      const ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'; document.body.appendChild(ta); ta.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch {}
+      ta.remove(); toast(ok ? 'Copied' : 'Could not copy');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+  }
+
+  /* ---- Note editor ----
+     A tall sheet whose text field sits near its top, so the iOS keyboard never covers it; Save is in the
+     head, above the keyboard. Opened from the bar, a note marker in the text, or the Annotations list. */
+  let noteCtx = null;
+  function openNote(ctx) {
+    hideBar();
+    const a = ctx.id ? findAnn(ctx.id) : null;
+    if (ctx.id && !a) return;
+    const back = openId === 'pins' ? 'pins' : null;
+    noteCtx = { id: a ? a.id : null, pending: ctx.pending || null, c: a ? a.c : (ctx.c || null), back };
+    $('noteTitle').textContent = a && a.note ? 'Edit note' : 'Add note';
+    $('noteQuote').textContent = a ? a.text : ctx.pending.text;
+    $('noteText').value = a ? a.note || '' : '';
+    $('noteDel').hidden = !(a && a.note);
+    $('noteDel').textContent = 'Delete note';
+    paintNoteColors();
+    openSheet('note');
+    const t = $('noteText'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+  }
+  function paintNoteColors() {
+    const c = noteCtx.c;
+    $('noteQuote').style.setProperty('--hlbar', c ? swatch(c) : 'var(--faint)');
+    const sw = (id, name, color) => `<button role="radio" data-ncolor="${id}" aria-checked="${(c || '') === id}" aria-label="${name}" class="${(c || '') === id ? 'on' : ''}"><i style="background:${color}"></i></button>`;
+    $('noteColors').innerHTML = sw('', 'No colour', 'transparent') + M.COLORS.map(([id, name, hex]) => sw(id, name + ' highlight', hex)).join('');
+  }
+  $('noteColors').addEventListener('click', (e) => { const b = e.target.closest('[data-ncolor]'); if (!b || !noteCtx) return; noteCtx.c = b.dataset.ncolor || null; paintNoteColors(); });
+  function leaveNote() {
+    const back = noteCtx && noteCtx.back; noteCtx = null;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (back) openSheet(back); else closeSheet();
+  }
+  $('noteCancel').onclick = () => leaveNote();
+  $('noteSave').onclick = () => {
+    if (!noteCtx) return;
+    const txt = $('noteText').value.replace(/^\s+|\s+$/g, ''), { id, pending, c } = noteCtx;
+    if (id) {
+      if (!txt && !c) { leaveNote(); removeAnn(id, 'Note deleted'); return; }
+      updateAnn(id, (a) => { a.note = txt; a.c = c; });
+    } else if (pending && (txt || c)) {
+      addAnn({ id: newId(), s: pending.s, e: pending.e, text: pending.text, c, note: txt, t: Date.now() });
+    }
+    leaveNote();
+    if (txt) toast('Note saved');
+  };
+  $('noteDel').onclick = () => {
+    const id = noteCtx && noteCtx.id; const a = id && findAnn(id); if (!a) return;
+    const before = clone(a);
+    leaveNote();
+    if (a.c) { updateAnn(id, (x) => { x.note = ''; }); toast('Note deleted', 'Undo', () => updateAnn(id, (x) => { x.note = before.note; })); }
+    else removeAnn(id, 'Note deleted');
+  };
+
+  /* ---- Annotations sheet: pins, highlights and notes in book order, grouped by chapter ---- */
+  const FILTERS = [['all', 'All'], ['hl', 'Highlights'], ['notes', 'Notes'], ['pins', 'Pins']];
+  function annItems() {
+    const out = [];
+    for (const a of state.anns) out.push({ kind: a.c ? 'hl' : 'note', key: 'a:' + a.id, i: a.s.i, o: a.s.o, a, text: a.text, note: a.note || '', c: a.c });
+    for (const p of state.pins) out.push({ kind: 'pin', key: 'p:' + p.i, i: p.i, o: -1, p, text: p.text, note: '' });
+    return out.sort((x, y) => x.i - y.i || x.o - y.o);
+  }
+  const passes = (it, f) => f === 'all' || (f === 'hl' && it.kind === 'hl') || (f === 'notes' && !!it.note) || (f === 'pins' && it.kind === 'pin');
+  const chapterOf = (i) => { const cl = state.clauses[i]; const ch = cl && cl.closest('.chapter'); return ch ? +ch.dataset.ch : 0; };
+  const sectionOf = (i) => { const cl = state.clauses[i]; if (!cl) return ''; const hk = headingFor(cl); const h = hk >= 0 ? state.headings[hk] : null; return h && h.tagName !== 'H1' ? h.textContent : ''; };
+  const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg>';
+  function buildAnns() {
+    const f = state.annFilter;
+    if (!state.book) { $('annChips').innerHTML = ''; $('annExport').hidden = true; $('pinsBody').innerHTML = emptyHint('pin', 'No book open', 'Open a book from the library to keep highlights, notes and pins.'); return; }
+    const items = annItems();
+    $('annExport').hidden = !items.length;
+    $('annChips').innerHTML = FILTERS.map(([id, t]) => { const n = items.filter((it) => passes(it, id)).length; return `<button role="radio" data-f="${id}" aria-checked="${f === id}" class="${f === id ? 'on' : ''}"><span>${t}<small>${n}</small></span></button>`; }).join('');
+    const shown = items.filter((it) => passes(it, f));
+    if (!items.length) { $('pinsBody').innerHTML = emptyHint('pin', 'Nothing saved yet', 'Select words to highlight them or add a note (press and hold on iPhone). <b>Double-tap</b> a clause to pin it.'); return; }
+    if (!shown.length) { $('pinsBody').innerHTML = emptyHint('pin', { hl: 'No highlights yet', notes: 'No notes yet', pins: 'No pins yet' }[f], f === 'pins' ? '<b>Double-tap</b> a clause to pin it.' : 'Select words in the book to start.'); return; }
+    let h = '', curCh = -1;
+    for (const it of shown) {
+      const ch = chapterOf(it.i);
+      if (ch !== curCh) { h += (curCh >= 0 ? '</ul>' : '') + `<h3 class="annch">${esc(state.book.chapters[ch] ? state.book.chapters[ch].title : '')}</h3><ul class="list annlist">`; curCh = ch; }
+      const sec = sectionOf(it.i);
+      const kindLabel = it.kind === 'pin' ? `${PIN_SVG}Pin` : it.kind === 'note' ? `${M.NOTE_SVG}Note` : `<i class="dot" style="background:${swatch(it.c)}"></i>${M.colorName(it.c)}`;
+      const edge = it.kind === 'hl' ? swatch(it.c) : it.kind === 'pin' ? 'var(--accent)' : 'var(--faint)';
+      h += `<li class="ann k-${it.kind}${it.a && it.a.orphan ? ' orphan' : ''}"><div class="main" data-i="${it.i}">` +
+        `<div class="loc"><span class="kind">${kindLabel}</span>${sec ? `<span>${esc(sec)}</span>` : ''}</div>` +
+        `<div class="q" style="--hlbar:${edge}">${esc(it.text)}</div>` +
+        (it.note ? `<div class="anote">${esc(it.note)}</div>` : '') +
+        (it.a && it.a.orphan ? '<div class="sub">This passage could not be found in the text any more.</div>' : '') +
+        `</div><div class="acts"><button class="x" data-note="${it.key}" aria-label="${it.note ? 'Edit note' : 'Add note'}">${M.NOTE_SVG}</button>` +
+        `<button class="x" data-del="${it.key}" aria-label="Delete">${X_ICON}</button></div></li>`;
+    }
+    $('pinsBody').innerHTML = h + '</ul>';
+  }
+  const buildPins = buildAnns;
+  $('annChips').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; state.annFilter = b.dataset.f; buildAnns(); });
   $('pinsBody').addEventListener('click', (e) => {
     const del = e.target.closest('[data-del]');
-    if (del) { const i = +del.dataset.del; const cl = state.clauses[i]; if (cl) togglePinSilently(cl); else { state.pins = state.pins.filter((p) => p.i !== i); savePins(); } buildPins(); return; }
+    if (del) {
+      const [k, v] = del.dataset.del.split(':');
+      if (k === 'a') { removeAnn(v); return; }
+      const i = +v, cl = state.clauses[i], gone = state.pins.find((p) => p.i === i);
+      if (cl) togglePinSilently(cl); else { state.pins = state.pins.filter((p) => p.i !== i); savePins(); }
+      buildAnns();
+      if (gone) toast('Pin removed', 'Undo', () => { if (!state.pins.some((p) => p.i === i)) { state.pins.push(gone); state.pins.sort((a, b) => a.i - b.i); savePins(); if (cl) cl.classList.add('pinned'); refreshAnnSheet(); } });
+      return;
+    }
+    const nb = e.target.closest('[data-note]');
+    if (nb) {
+      const [k, v] = nb.dataset.note.split(':');
+      if (k === 'a') { openNote({ id: v }); return; }
+      // A note on a pinned clause: a note without colour over the whole clause (reused if there is one).
+      const i = +v, cl = state.clauses[i]; if (!cl) return;
+      const len = M.clauseText(cl).length;
+      const had = state.anns.find((a) => !a.c && a.s.i === i && a.e.i === i && a.s.o === 0 && a.e.o === len);
+      if (had) openNote({ id: had.id });
+      else openNote({ pending: { s: { i, o: 0 }, e: { i, o: len }, text: M.quote(state.clauses, { i, o: 0 }, { i, o: len }) } });
+      return;
+    }
     const m = e.target.closest('.main');
     if (m) jumpWithReturn(+m.dataset.i);
   });
+
+  /* ---- Export as Markdown: share sheet where there is one, else the clipboard, else a download ---- */
+  function annotationsMarkdown() {
+    const groups = [];
+    for (const it of annItems()) {
+      const ch = state.book.chapters[chapterOf(it.i)], title = ch ? ch.title : '';
+      let g = groups[groups.length - 1];
+      if (!g || g.chapter !== title) groups.push((g = { chapter: title, items: [] }));
+      g.items.push({ kind: it.kind === 'hl' ? 'highlight' : it.kind, text: it.text, note: it.note, color: it.c, sec: sectionOf(it.i) });
+    }
+    const date = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+    return M.toMarkdown({ title: state.book.title, author: state.book.author, date, groups });
+  }
+  function download(text, file) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+    const a = document.createElement('a'); a.href = url; a.download = file; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('Saved ' + file);
+  }
+  function exportAnns() {
+    if (!state.book) return;
+    const md = annotationsMarkdown();
+    const file = (state.book.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'book') + '-annotations.md';
+    const fallback = () => {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(md).then(() => toast('Annotations copied as Markdown', 'Download', () => download(md, file), 6000), () => download(md, file));
+      else download(md, file);
+    };
+    if (navigator.share) navigator.share({ title: state.book.title + ' annotations', text: md }).catch((err) => { if (!err || err.name !== 'AbortError') fallback(); });
+    else fallback();
+  }
+  $('annExport').onclick = exportAnns;
 
   /* ================= Jump with "return to previous spot" ================= */
   function jumpWithReturn(i) {
@@ -638,7 +908,12 @@
     if (!state.searchIndex) state.searchIndex = buildIndex();
     const phrase = terms.join(' ');
     const out = [];
-    for (const e of state.searchIndex) {
+    // Your notes are searched too (unless switched off), listed with the passage they belong to.
+    const notes = qNotes ? state.anns.filter((a) => a.note).map((a) => {
+      const disp = norm(a.note), ch = state.book.chapters[chapterOf(a.s.i)];
+      return { i: a.s.i, disp, low: disp.toLowerCase(), loc: 'Your note · ' + (ch ? ch.title : ''), note: true };
+    }) : [];
+    for (const e of state.searchIndex.concat(notes)) {
       let score = 0; const ranges = [];
       let ok = true;
       for (const t of terms) {
@@ -670,7 +945,10 @@
     for (const [a, b] of marks) { if (a < pos) continue; out += esc(e.disp.slice(pos, a)) + '<mark>' + esc(e.disp.slice(a, b)) + '</mark>'; pos = b; }
     return out + esc(e.disp.slice(pos, end)) + (end < e.disp.length ? '…' : '');
   }
-  let searchT = null;
+  let searchT = null, qNotes = kv.get('cs:qnotes', true) !== false;
+  const paintQNotes = () => $('qNotes').setAttribute('aria-checked', qNotes);
+  paintQNotes();
+  $('qNotes').addEventListener('click', () => { qNotes = !qNotes; kv.set('cs:qnotes', qNotes); paintQNotes(); runSearch(); });
   $('q').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(runSearch, 110); });
   $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('q').blur(); } });
   function runSearch() {
@@ -679,7 +957,7 @@
     if (!q) { $('results').innerHTML = ''; $('searchMeta').textContent = 'Search every chapter. Close matches count too.'; return; }
     const res = search(q);
     $('searchMeta').textContent = res.length ? `${res.length} match${res.length === 1 ? '' : 'es'}${res.length > 80 ? ' · showing 80' : ''}` : 'No matches';
-    $('results').innerHTML = res.slice(0, 80).map((r) => `<li data-i="${r.e.i}"><div class="loc">${esc(r.e.loc)}</div><div class="snip">${snippet(r.e, r.ranges)}</div></li>`).join('');
+    $('results').innerHTML = res.slice(0, 80).map((r) => `<li data-i="${r.e.i}"${r.e.note ? ' class="isnote"' : ''}><div class="loc">${esc(r.e.loc)}</div><div class="snip">${snippet(r.e, r.ranges)}</div></li>`).join('');
   }
   $('results').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) jumpWithReturn(+li.dataset.i); });
 
@@ -887,7 +1165,7 @@
       if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.querySelector('span').textContent = 'Tap again to delete'; btn.classList.add('armed'); return; }
       closeBookMenu();
       CS.books.del(id).then(() => {
-        kv.del('cs:pos:' + id); kv.del('cs:pins:' + id); kv.del('cs:opened:' + id);
+        kv.del('cs:pos:' + id); kv.del('cs:pins:' + id); kv.del('cs:opened:' + id); kv.del(annKey(id));
         if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
         buildLib();
         toast('Book deleted');
@@ -941,6 +1219,7 @@
     if (openId === id) return closeSheet();
     if (openId) $('sheet-' + openId).classList.remove('open');
     openId = id;
+    hideBar();
     builders[id] && builders[id]();
     setChrome(true);
     document.body.classList.add('sheet-open');
@@ -963,7 +1242,7 @@
   $('where').onclick = () => openSheet('toc');
   $('scrim').addEventListener('click', closeSheet);
   addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { if ($('sheet-lib').classList.contains('menu-open')) closeBookMenu(); else closeSheet(); }
+    if (e.key === 'Escape') { if (bar.mode) { hideBar(); return; } if ($('sheet-lib').classList.contains('menu-open')) closeBookMenu(); else closeSheet(); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.book) { e.preventDefault(); openSheet('search'); return; }
     // Hardware keyboard (iPad): arrows, Page Up / Down and the space bar turn pages.
     if (openId || e.metaKey || e.ctrlKey || e.altKey || (e.target.matches && e.target.matches('input, textarea, select, button, a, [contenteditable]'))) return;

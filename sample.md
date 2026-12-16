@@ -34,8 +34,14 @@ Pivots work the same way,
 
 Tap the middle of the page to show or hide the controls.
 Double-tap any clause to pin it,
-> or press and hold it,
->> and find it again under the bookmark button.
+> and find it again under the bookmark button.
+Select a few words to highlight them,
+> pressing and holding first on an iPhone,
+>> then pick a colour, add a note, or copy them.
+A small marker shows where a note is;
+> tap it to read or change the note.
+Highlights, notes and pins gather under the bookmark button, chapter by chapter,
+> **BUT** you can also export them as Markdown.
 Open **Aa** to switch between Codeshape, Soft scan and Prose,
 > **THEREFORE** you can compare this shape against an ordinary paragraph at any time.
 > The same sheet sets the font, margins, rails, highlights and what a tap does.

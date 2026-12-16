@@ -57,7 +57,7 @@
   <button data-sheet="aa" aria-expanded="false" aria-label="Reading settings" aria-controls="sheet-aa"><span class="aa" aria-hidden="true">Aa</span></button>
   <button data-sheet="toc" aria-expanded="false" aria-label="Contents" aria-controls="sheet-toc"><svg viewBox="0 0 24 24"><path d="M4 6h2M9 6h11M4 12h2M11 12h9M4 18h2M13 18h7"/></svg></button>
   <button data-sheet="search" aria-expanded="false" aria-label="Search" aria-controls="sheet-search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
-  <button data-sheet="pins" aria-expanded="false" aria-label="Pins and saved context" aria-controls="sheet-pins"><svg viewBox="0 0 24 24"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg></button>
+  <button data-sheet="pins" aria-expanded="false" aria-label="Annotations: highlights, notes and pins" aria-controls="sheet-pins"><svg viewBox="0 0 24 24"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg></button>
 </nav>
 
 <div id="scrim"></div>
@@ -75,12 +75,25 @@
 <section class="sheet tall" id="sheet-search" aria-label="Search">
   <div class="shead"><div class="grab"><span></span></div>
     <input id="q" type="search" placeholder="Search this book" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-    <div id="searchMeta"></div></div>
+    <div class="qrow"><div id="searchMeta"></div><button id="qNotes" class="qopt" role="switch" aria-checked="true">Include notes</button></div></div>
   <div class="sbody"><ol id="results"></ol></div>
 </section>
-<section class="sheet tall" id="sheet-pins" aria-label="Pins">
-  <div class="shead"><div class="grab"><span></span></div><h2>Saved context</h2></div>
+<section class="sheet tall" id="sheet-pins" aria-label="Annotations">
+  <div class="shead"><div class="grab"><span></span></div>
+    <div class="annhead"><h2>Annotations</h2><button class="nbtn" id="annExport" aria-label="Export annotations as Markdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M5 12.5v6.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-6.5"/></svg>Export</button></div>
+    <div class="chips" id="annChips" role="radiogroup" aria-label="Show"></div></div>
   <div class="sbody"><div id="pinsBody"></div></div>
+</section>
+<section class="sheet tall" id="sheet-note" aria-label="Note">
+  <div class="shead"><div class="grab"><span></span></div>
+    <div class="nhead"><button class="nbtn" id="noteCancel">Cancel</button><h2 id="noteTitle">Note</h2><button class="nbtn save" id="noteSave">Save</button></div></div>
+  <div class="sbody">
+    <blockquote class="nquote" id="noteQuote"></blockquote>
+    <textarea id="noteText" placeholder="Write a note" rows="5" aria-label="Note text"></textarea>
+    <div class="clabel nclabel" id="lb-ncol">Highlight</div>
+    <div class="accents ncolors" id="noteColors" role="radiogroup" aria-labelledby="lb-ncol"></div>
+    <button class="ndel" id="noteDel">Delete note</button>
+  </div>
 </section>
 <section class="sheet tall" id="sheet-lib" aria-label="Library">
   <div class="shead"><div class="grab"><span></span></div>
@@ -107,6 +120,7 @@
   <div class="bookmenu" id="bookMenu" role="dialog" aria-label="Book options"></div>
 </section>
 
+<div id="selbar" role="toolbar" aria-label="Highlight and note"></div>
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn"></button></div>
 <div id="dropzone"><div>Drop .md files to add them</div></div>
 <input type="file" id="coverFile" accept="image/*" hidden>
@@ -115,6 +129,7 @@
 <script src="js/parser.js?v=__BUILD__"></script>
 <script src="js/store.js?v=__BUILD__"></script>
 <script src="js/sample.js?v=__BUILD__"></script>
+<script src="js/marks.js?v=__BUILD__"></script>
 <script src="js/app.js?v=__BUILD__"></script>
 </body>
 </html>

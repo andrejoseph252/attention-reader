@@ -39,6 +39,7 @@ html.standalone {
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* App shell: the page itself never scrolls or bounces; only #reader (and each sheet's body) scrolls.
    This avoids iOS drawing a standalone page shifted down until the first touch. */
@@ -145,7 +146,7 @@ a { color: inherit; text-decoration-color: var(--faint); text-underline-offset: 
 
 /* ---------- Thought groups & clauses ---------- */
 .tg { margin: 0 0 var(--gap); }
-.cl { margin: 0; padding: .06em .3em .06em 0; border-radius: 6px; min-width: 0; scroll-margin-top: calc(var(--top-h) + 24px); -webkit-touch-callout: none; transition: background-color .25s; }
+.cl { margin: 0; padding: .06em .3em .06em 0; border-radius: 6px; min-width: 0; scroll-margin-top: calc(var(--top-h) + 24px); transition: background-color .25s; }
 .cl + .cl, blockquote + .cl, .cl + blockquote, blockquote + blockquote { margin-top: var(--clgap, .12em); }
 .cl.ul { padding-left: 1.05em; text-indent: -.85em; }
 .cl.ul::before { content: "•"; display: inline-block; width: .85em; text-indent: 0; color: var(--t-dim, var(--dim)); }
@@ -199,6 +200,24 @@ blockquote { margin: 0; min-width: 0; }
 [data-hneg="off"] :is(#book, #aaPrev) .neg, [data-hpiv="off"] :is(#book, #aaPrev) .piv { color: inherit; font-weight: inherit; }
 [data-hneg="off"] :is(#book, #aaPrev) strong.neg, [data-hpiv="off"] :is(#book, #aaPrev) strong.piv { font-weight: 700; }
 [data-hmeta="off"] :is(#book, #aaPrev) :is(.date, .cite) { font: inherit; color: inherit; background: none; padding: 0; letter-spacing: normal; }
+
+/* ---------- Highlights & notes ----------
+   Translucent backgrounds, tuned per skin family, so the negation / pivot colours and the rails show
+   through unchanged in every reading mode. */
+[data-skin="oled"], [data-skin="slate"] { --hl-yellow: rgba(236,190,64,.30); --hl-green: rgba(88,190,122,.28); --hl-blue: rgba(96,152,240,.32); --hl-pink: rgba(236,112,156,.30); --hl-purple: rgba(160,130,240,.34); }
+[data-skin="sepia"], [data-skin="day"] { --hl-yellow: rgba(246,196,36,.42); --hl-green: rgba(96,196,120,.32); --hl-blue: rgba(96,156,245,.28); --hl-pink: rgba(240,118,165,.28); --hl-purple: rgba(158,122,240,.26); }
+mark.hl { color: inherit; background: none; padding: .05em 0; border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+mark.hl-yellow { background: var(--hl-yellow); }
+mark.hl-green { background: var(--hl-green); }
+mark.hl-blue { background: var(--hl-blue); }
+mark.hl-pink { background: var(--hl-pink); }
+mark.hl-purple { background: var(--hl-purple); }
+mark.hl-none { text-decoration: underline dotted; text-decoration-color: var(--t-dim, var(--dim)); text-decoration-thickness: 1.5px; text-underline-offset: .22em; }
+mark.hl mark.hl { padding: 0; }
+/* Note marker after a noted passage; its touch area is larger than it looks. */
+.nm { position: relative; display: inline-grid; place-items: center; width: 1.15em; height: 1.1em; margin-left: .15em; vertical-align: -.1em; border-radius: 4px; color: var(--accent); -webkit-user-select: none; user-select: none; }
+.nm::before { content: ""; position: absolute; inset: -12px -10px; }
+.nm svg { width: .9em; height: .9em; stroke-width: 2; }
 
 /* Pins & jump pulse */
 .cl.pinned { background: var(--pin); box-shadow: -6px 0 0 -3px var(--accent); }
@@ -538,3 +557,69 @@ body.dragging #dropzone { display: grid; }
 .addrow svg { width: 20px; height: 20px; }
 .addrow:active { background: var(--panel2); }
 .cover.sm { width: 64px; }
+
+/* ---------- Highlight bar (under a selection, or over a tapped highlight) ---------- */
+#selbar {
+  position: fixed; z-index: 24; left: 0; top: 0; display: flex; align-items: center; padding: 3px;
+  background: var(--panel2); color: var(--ink); border: .5px solid var(--line); border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.35); font-family: var(--ui);
+  opacity: 0; visibility: hidden; transition: opacity .15s, visibility 0s linear .15s;
+}
+#selbar.show { opacity: 1; visibility: visible; transition: opacity .15s; }
+#selbar button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; flex: none; }
+#selbar button:active { background: var(--panel); }
+#selbar .swb i { width: 24px; height: 24px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.25); }
+#selbar .swb[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--panel2), 0 0 0 3.5px var(--ink); }
+#selbar .sep { width: .5px; align-self: stretch; margin: 9px 3px; background: var(--faint); }
+#selbar svg { width: 21px; height: 21px; }
+#selbar .del { color: var(--neg); }
+
+/* ---------- Note editor ---------- */
+.nhead, .annhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nhead { margin: 0 -8px 6px; }
+.nhead h2, .annhead h2 { margin: 0; }
+.annhead { margin-bottom: 4px; }
+.nbtn { display: inline-flex; align-items: center; gap: 6px; min-width: 64px; height: 44px; padding: 0 8px; font-size: 16px; color: var(--accent); }
+.nhead .nbtn:first-child { justify-content: flex-start; }
+.nbtn.save { justify-content: flex-end; font-weight: 600; }
+.annhead .nbtn { justify-content: flex-end; font-size: 15px; font-weight: 500; margin-right: -8px; }
+.annhead .nbtn svg { width: 19px; height: 19px; }
+.nquote { margin: 6px 0 14px; padding: 2px 0 2px 12px; border-left: 3px solid var(--hlbar, var(--faint)); font: 16px/1.45 var(--font); max-height: 7.4em; overflow: auto; }
+#noteText { display: block; width: 100%; min-height: 150px; font: 17px/1.45 var(--ui); color: var(--ink); background: var(--panel2); border: 1.5px solid transparent; border-radius: 12px; padding: 12px 13px; resize: vertical; outline: none; -webkit-appearance: none; appearance: none; }
+#noteText:focus { border-color: var(--accent); }
+.nclabel { margin: 16px 0 4px; font-size: 13px; color: var(--dim); }
+.ncolors button:first-child i { background: none !important; box-shadow: inset 0 0 0 1.5px var(--faint); position: relative; }
+.ncolors button:first-child i::after { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 1.5px; background: var(--faint); transform: rotate(45deg); }
+.ndel { display: block; margin: 18px auto 0; min-height: 44px; padding: 0 12px; color: var(--neg); font-size: 15px; }
+
+/* ---------- Annotations sheet ---------- */
+.chips { display: flex; gap: 2px; margin: 0 -6px; padding-bottom: 4px; border-bottom: .5px solid var(--line); }
+.chips button { height: 44px; padding: 0 3px; }
+.chips span { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px; border-radius: 999px; background: var(--panel2); font-size: 14px; font-weight: 500; color: var(--dim); }
+.chips small { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .8; }
+.chips .on span { background: var(--ink); color: var(--bg); }
+.annch { margin: 20px 0 0 !important; }
+.annlist li { padding: 12px 0; }
+.annlist .loc { display: flex; gap: 8px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 12px; margin-bottom: 5px; min-width: 0; }
+.annlist .loc > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.annlist .kind { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 600; color: var(--ink); }
+.annlist .kind svg { width: 13px; height: 13px; stroke-width: 2; color: var(--dim); }
+.annlist .kind .dot { width: 9px; height: 9px; border-radius: 50%; }
+.annlist .kind + span::before { content: "·"; margin-right: 8px; color: var(--faint); }
+.annlist .q { font: 15px/1.45 var(--font); padding-left: 10px; border-left: 3px solid var(--hlbar); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.annlist .anote { margin-top: 7px; font-size: 14.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.annlist .orphan .q { opacity: .6; }
+.annlist .acts { display: flex; flex-direction: column; flex: none; margin: -6px -6px 0 0; }
+.annlist .x { width: 40px; height: 40px; }
+.annlist .x svg { width: 19px; height: 19px; }
+/* Search: include-notes switch, note results */
+.qrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.qrow #searchMeta { flex: 1; min-width: 0; }
+.qopt { flex: none; height: 40px; padding: 0 2px 0 8px; font-size: 13px; color: var(--dim); display: inline-flex; align-items: center; gap: 6px; }
+.qopt::before { content: ""; width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--faint); }
+.qopt[aria-checked="true"] { color: var(--ink); }
+.qopt[aria-checked="true"]::before { background: var(--accent); box-shadow: none; }
+.qopt { position: relative; }
+.qopt[aria-checked="true"]::after { content: ""; position: absolute; left: 14px; top: 50%; width: 4px; height: 8px; margin-top: -6px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+#results li.isnote .loc { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { #selbar { transition: none; } }
