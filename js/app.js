@@ -1145,6 +1145,7 @@
     $('bookMenu').innerHTML = `<div class="bm-head">${coverHTML(b, 'sm')}<div><div class="bm-t">${esc(b.title)}</div>` +
       `<div class="bm-s">${[b.author, `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}`, progressLine(b, p)].filter(Boolean).map(esc).join(' · ')}</div></div></div>` +
       `<button data-act="open"><svg viewBox="0 0 24 24"><path d="M4 5.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v13c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2z"/><path d="M12 6.7v13"/></svg>${state.rec && state.rec.id === id ? 'Keep reading' : 'Open'}</button>` +
+      `<button data-act="sections"><svg viewBox="0 0 24 24"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5M12 11.5v6M9 14.5h6"/></svg>Add sections</button>` +
       `<button data-act="rename"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Rename</button>` +
       `<button data-act="cover"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/></svg>${b.cover ? 'Change cover image' : 'Choose cover image'}</button>` +
       (b.cover ? `<button data-act="uncover"><svg viewBox="0 0 24 24"><path d="M5 5l14 14"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/></svg>Use generated cover</button>` : '') +
@@ -1186,6 +1187,7 @@
     if (act === 'cancel') return closeBookMenu();
     if (act === 'open') { closeBookMenu(); return openFromLib(id); }
     if (act === 'rename') return showRename(id);
+    if (act === 'sections') { $('sectionFile').dataset.for = id; $('sectionFile').click(); return; }
     if (act === 'cover') { $('coverFile').dataset.for = id; $('coverFile').click(); return; }
     if (act === 'uncover') { closeBookMenu(); updateBook(id, (b) => { delete b.cover; }).then(buildLib); return; }
     if (act === 'del') {
@@ -1209,6 +1211,62 @@
       .then((data) => updateBook(id, (b) => { b.cover = data; }))
       .then(() => { buildLib(); toast('Cover updated'); })
       .catch((err) => toast(err.message || 'Could not use that image'));
+  });
+  /* ---- Add sections: append more .md files to the end of an existing book ----
+     The book keeps its id, cover, name, place, pins, highlights and notes: earlier clauses keep their
+     numbers because new text only ever goes after them. Files are added in name order ("part 2" before
+     "part 10"); each file's frontmatter is dropped, and a file whose text is already in the book is skipped. */
+  const FRONT = /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+  const normText = (t) => String(t).replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '');
+  function appendSections(id, files) {
+    const list = Array.from(files || []).filter((f) => /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    if (!list.length) { toast('No .md files found'); return Promise.resolve(); }
+    return Promise.all([CS.books.get(id), Promise.all(list.map((f) => f.text()))]).then(([b, texts]) => {
+      if (!b) return;
+      const before = b.md;
+      let md = normText(b.md).replace(/\s+$/, ''), added = 0, skipped = 0;
+      for (const raw of texts) {
+        const body = normText(raw).replace(FRONT, '').trim();
+        if (!body || md.includes(body)) { skipped++; continue; }
+        md += '\n\n' + body; added++;
+      }
+      if (!added) { toast(skipped > 1 ? 'Those sections are already in this book' : 'That section is already in this book'); return; }
+      // Remember exactly where the reader is (clause and its offset on screen) to put them back after the re-render.
+      const keep = () => {
+        if (!(state.rec && state.rec.id === id)) return null;
+        const i = topClause(), el = state.clauses[i];
+        return el ? { i, y: el.getBoundingClientRect().top } : null;
+      };
+      const restore = (k) => {
+        if (!k) return;
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+          const el = state.clauses[k.i]; if (!el) return;
+          state.progScrollUntil = Date.now() + 600;
+          scroller.scrollTop += el.getBoundingClientRect().top - k.y;
+          savePosNow(); updateHeader();
+        })));
+      };
+      const apply = (text) => updateBook(id, (r) => {
+        r.md = text;
+        Object.assign(r, metaOf(text, r.filename));
+        if (r.rename) r.title = r.rename;
+        if (r.authorRename != null) r.author = r.authorRename;
+      }).then(() => CS.books.get(id)).then((r) => {
+        if (state.rec && state.rec.id === id) { const k = keep(); openBook(r); restore(k); }
+        if ($('sheet-lib').classList.contains('open')) buildLib();
+      });
+      return apply(md + '\n').then(() => {
+        toast(`Added ${added} section${added === 1 ? '' : 's'}` + (skipped ? ` · ${skipped} already there` : ''), 'Undo', () => apply(before));
+      });
+    }).catch((err) => toast('Could not add: ' + err.message));
+  }
+  $('sectionFile').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []), id = e.target.dataset.for;
+    e.target.value = '';
+    if (!files.length || !id) return;
+    closeBookMenu();
+    appendSections(id, files);
   });
   $('libSample').onclick = () => addSample().then((r) => { closeSheet(); openBook(r); });
   // Version shown in the library, and a button that drops every cached copy and reloads fresh. Books are kept (IndexedDB).
