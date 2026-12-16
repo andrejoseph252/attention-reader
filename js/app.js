@@ -110,7 +110,7 @@
 
   function showEmpty() {
     state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = [];
-    $('book').innerHTML = '<div class="empty"><b>Your library is empty</b>Add Codeshape <code>.md</code> files from the library (top left),<br>or restore the sample chapter.<div class="row" style="justify-content:center;margin-top:18px"><button class="btn primary" id="emptyAdd">Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
+    $('book').innerHTML = '<div class="empty"><b>Your library is empty</b>Add Codeshape <code>.md</code> files from the library (the books button at the bottom left),<br>or restore the sample chapter.<div class="row" style="justify-content:center;margin-top:18px"><button class="btn primary" id="emptyAdd">Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
     $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = '';
     $('emptyAdd').onclick = () => $('file').click();
     $('emptySample').onclick = () => addSample().then(openBook);
@@ -729,7 +729,7 @@
     setChrome(true);
     document.body.classList.add('sheet-open');
     $('sheet-' + id).classList.add('open');
-    document.querySelectorAll('#pill button').forEach((b) => b.classList.toggle('on', b.dataset.sheet === id));
+    document.querySelectorAll('#pill button').forEach((b) => { b.classList.toggle('on', b.dataset.sheet === id); b.setAttribute('aria-expanded', b.dataset.sheet === id); });
     if (id === 'search') { $('q').focus(); $('q').select(); }
     if (id === 'toc') requestAnimationFrame(() => { const c = $('tocBody').querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' }); });
   }
@@ -738,11 +738,10 @@
     $('sheet-' + openId).classList.remove('open');
     openId = null;
     document.body.classList.remove('sheet-open');
-    document.querySelectorAll('#pill button').forEach((b) => b.classList.remove('on'));
+    document.querySelectorAll('#pill button').forEach((b) => { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); });
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
   document.querySelectorAll('#pill button').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
-  $('btnLib').onclick = () => openSheet('lib');
   $('where').onclick = () => openSheet('toc');
   $('scrim').addEventListener('click', closeSheet);
   addEventListener('keydown', (e) => {

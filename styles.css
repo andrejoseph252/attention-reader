@@ -9,6 +9,11 @@
   /* Height of the app. In the home-screen app iOS reports a viewport ~59px short of the screen,
      so the head script sets this to the physical screen height (Canopy / OnTrack pattern). */
   --app-h: 100vh;
+  /* Reading column: side margin and maximum width. The header uses the same padding so its text
+     lines up with the text. */
+  --margin: 20px; --colw: 40rem;
+  --colpad-l: max(calc(var(--safe-l) + var(--margin)), calc((100% - var(--colw)) / 2 + var(--margin)));
+  --colpad-r: max(calc(var(--safe-r) + var(--margin)), calc((100% - var(--colw)) / 2 + var(--margin)));
   --ease: cubic-bezier(.2, .8, .2, 1);
 }
 [data-skin="oled"]  { --bg:#000000; --ink:#E5E5EA; --dim:#8E8E93; --faint:#48484A; --rail:#2C2C2E; --neg:#FF6B8B; --piv:#F5B041; --meta:#8FA8C8; --chip:rgba(120,140,170,.10); --accent:#F5B041; --panel:#111113; --panel2:#1C1C1E; --line:#2C2C2E; --pin:rgba(245,176,65,.10); --pulse:rgba(245,176,65,.26); --glass:rgba(0,0,0,.72); color-scheme:dark; }
@@ -56,8 +61,8 @@ html.standalone[data-skin="day"] #sbar { background: linear-gradient(180deg, #1C
 /* ---------- Top bar (auto-hiding) ---------- */
 #top {
   position: fixed; inset: 0 0 auto 0; z-index: 20;
-  display: flex; align-items: center; gap: 10px;
-  padding: calc(var(--safe-t) + var(--cushion)) calc(var(--safe-r) + 16px) 8px calc(var(--safe-l) + 6px);
+  /* Text lines up with the reading column (same margin, same centred width on wide screens). */
+  padding: calc(var(--safe-t) + var(--cushion)) var(--colpad-r) 6px var(--colpad-l);
   background: var(--bg);
   font-family: var(--ui);
   transition: transform .32s var(--ease), opacity .25s;
@@ -65,11 +70,14 @@ html.standalone[data-skin="day"] #sbar { background: linear-gradient(180deg, #1C
 .chrome-hidden #top { transform: translateY(-105%); opacity: 0; pointer-events: none; }
 #top::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: calc(var(--p, 0) * 100%); background: var(--accent); opacity: .75; transition: width .2s linear; }
 #top::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .5px; background: var(--line); }
-#top .icon { width: 38px; height: 38px; display: grid; place-items: center; color: var(--dim); border-radius: 10px; flex: none; }
-#top .icon:active { background: var(--panel2); }
-.where { flex: 1; min-width: 0; line-height: 1.2; }
+/* The whole bar is one button: tapping it opens Contents. */
+.where { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 2px 0; text-align: left; border-radius: 10px; }
+.where:active .wtxt, .where:active #hProg { opacity: .6; }
+.wtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 #hChap { font-size: 12px; font-weight: 500; color: color-mix(in srgb, var(--ink) 72%, var(--bg)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hsec { display: flex; align-items: center; gap: 3px; min-width: 0; margin-top: 1px; }
 #hSec { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
+.hsec svg { width: 15px; height: 15px; flex: none; color: var(--dim); stroke-width: 2; margin-top: 1px; }
 #hProg { font-size: 12px; color: color-mix(in srgb, var(--ink) 72%, var(--bg)); font-variant-numeric: tabular-nums; text-align: right; flex: none; line-height: 1.25; }
 #hProg b { color: var(--ink); font-weight: 600; }
 
@@ -88,7 +96,8 @@ html.standalone[data-skin="day"] #sbar { background: linear-gradient(180deg, #1C
 /* Fade the text out behind the pill so it never clashes with the buttons. */
 body::after { content: ""; position: fixed; left: 0; right: 0; top: calc(var(--app-h) - var(--safe-b) - 96px); z-index: 19; height: calc(var(--safe-b) + 96px + 120px); pointer-events: none; background: linear-gradient(to bottom, transparent, var(--bg) calc(var(--safe-b) * .6 + 60px)); transition: opacity .3s; }
 .chrome-hidden::after { opacity: 0; }
-#pill button { width: 58px; height: 46px; border-radius: 999px; display: grid; place-items: center; color: var(--ink); }
+#pill button { width: 54px; height: 46px; border-radius: 999px; display: grid; place-items: center; color: var(--ink); }
+#pill .sep { flex: none; width: .5px; margin: 11px 3px; background: var(--faint); }
 #pill button:active, #pill button.on { background: var(--panel2); }
 #pill .aa { font: 600 18px/1 var(--ui); letter-spacing: -.02em; }
 
@@ -99,8 +108,8 @@ body::after { content: ""; position: fixed; left: 0; right: 0; top: calc(var(--a
 }
 .sheet-open #reader { overflow-y: hidden; }
 #book {
-  max-width: 40rem; margin: 0 auto;
-  padding: calc(var(--top-h) + 22px) calc(var(--safe-r) + 20px) calc(var(--safe-b) + 120px) calc(var(--safe-l) + 20px);
+  max-width: var(--colw); margin: 0 auto;
+  padding: calc(var(--top-h) + 22px) calc(var(--safe-r) + var(--margin)) calc(var(--safe-b) + 120px) calc(var(--safe-l) + var(--margin));
   overflow-wrap: break-word; word-wrap: break-word; hyphens: manual; -webkit-hyphens: manual; }
 .book-head { margin: 4px 0 30px; font-family: var(--ui); }
 .book-head .t { font: 700 1.5em/1.15 var(--font); letter-spacing: -.01em; margin: 0 0 6px; }
@@ -299,7 +308,7 @@ body.dragging #dropzone { display: grid; }
   #top, #pill, .sheet, #toast { transition: none; }
   .cl.pulse, blockquote.rail-pulse { animation-duration: .01s; }
 }
-@media (min-width: 700px) { #book { padding-left: 32px; padding-right: 32px; } }
+@media (min-width: 700px) { :root { --margin: 32px; } }
 /* Room after the last chapter so its final heading can scroll up to the reading line. */
 #book::after { content: ""; display: block; height: calc(var(--app-h) * .45); }
 

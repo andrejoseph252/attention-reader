@@ -80,7 +80,7 @@ Use `#` for chapters, `##` for sections and `###` for subsections,
 
 ## Getting files in
 
-Tap the book icon at the top left to open the library.
+Tap the books button at the left of the bottom bar to open the library.
 > You can add several `.md` files at once,
 >> or paste Markdown straight into the box,
 > and everything stays on this device,

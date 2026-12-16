@@ -32,8 +32,8 @@ Bold, italics, links and code work as usual. See `sample.md`, which also loads o
 
 ## Using it
 
-- **Library** (book icon, top left): add several `.md` files at once, or paste Markdown. Books are kept on the device in IndexedDB and work offline. You can also drag files onto the page on a desktop or iPad.
-- **Bottom pill:** `Aa` (mode, font, highlights, theme, sliders), Contents, Search, Saved context.
+- **Bottom bar:** Library, `Aa` (mode, font, highlights, theme, sliders), Contents, Search, Saved context. Tapping the header (chapter, section and progress) also opens Contents.
+- **Library** (books button, left of the bottom bar): add several `.md` files at once, or paste Markdown. Books are kept on the device in IndexedDB and work offline. You can also drag files onto the page on a desktop or iPad.
 - **Gestures:** tap the page to show or hide the controls; they also hide when you scroll down and come back when you scroll up. Double-tap or press and hold a clause to pin it.
 - **Search** tolerates typos. Tapping a result pulses that clause, and a toast offers *Return to previous spot*.
 - **Memory:** your position, settings and pins are saved per book.

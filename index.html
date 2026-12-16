@@ -43,23 +43,21 @@
 <body>
 <div id="sbar" aria-hidden="true"></div>
 <header id="top">
-  <button class="icon" id="btnLib" aria-label="Library">
-    <svg viewBox="0 0 24 24"><path d="M4.5 4.5h3.5v15H4.5zM10.2 4.5h3.5v15h-3.5zM16 5.6l3.4-.9 3 14.2-3.4.9z"/></svg>
+  <button class="where" id="where" aria-haspopup="dialog" aria-controls="sheet-toc" title="Contents">
+    <span class="wtxt"><span id="hChap">Codeshape</span><span class="hsec"><span id="hSec"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></span></span>
+    <span id="hProg"></span>
   </button>
-  <div class="where" id="where">
-    <div id="hChap">Codeshape</div>
-    <div id="hSec"></div>
-  </div>
-  <div id="hProg"></div>
 </header>
 
 <main id="reader"><article id="book"></article></main>
 
 <nav id="pill" aria-label="Reader controls">
-  <button data-sheet="aa" aria-label="Typography and layout"><span class="aa">Aa</span></button>
-  <button data-sheet="toc" aria-label="Contents"><svg viewBox="0 0 24 24"><path d="M4 6h2M9 6h11M4 12h2M11 12h9M4 18h2M13 18h7"/></svg></button>
-  <button data-sheet="search" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
-  <button data-sheet="pins" aria-label="Pins and bookmarks"><svg viewBox="0 0 24 24"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg></button>
+  <button data-sheet="lib" aria-expanded="false" id="btnLib" aria-label="Library" aria-controls="sheet-lib"><svg viewBox="0 0 24 24"><rect x="3.8" y="4.5" width="4.2" height="15.5" rx="1.1"/><rect x="9.6" y="4.5" width="4.2" height="15.5" rx="1.1"/><path d="M3.8 8h4.2M9.6 8h4.2M3.8 16.5h4.2M9.6 16.5h4.2"/><rect x="15.4" y="5.2" width="4.2" height="15" rx="1.1" transform="rotate(-12 17.5 12.7)"/></svg></button>
+  <span class="sep" aria-hidden="true"></span>
+  <button data-sheet="aa" aria-expanded="false" aria-label="Reading settings" aria-controls="sheet-aa"><span class="aa" aria-hidden="true">Aa</span></button>
+  <button data-sheet="toc" aria-expanded="false" aria-label="Contents" aria-controls="sheet-toc"><svg viewBox="0 0 24 24"><path d="M4 6h2M9 6h11M4 12h2M11 12h9M4 18h2M13 18h7"/></svg></button>
+  <button data-sheet="search" aria-expanded="false" aria-label="Search" aria-controls="sheet-search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
+  <button data-sheet="pins" aria-expanded="false" aria-label="Pins and saved context" aria-controls="sheet-pins"><svg viewBox="0 0 24 24"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg></button>
 </nav>
 
 <div id="scrim"></div>
