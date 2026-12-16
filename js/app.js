@@ -96,8 +96,10 @@
   const wpm = () => S.wpm || DEFAULTS.wpm;
   const accentOf = (theme) => { const a = ACCENTS.find((x) => x[0] === S.accents[theme] && x[0] !== THEME_ACCENT[theme][1]); return a ? a[DARK[theme] ? 2 : 3] : null; };
 
-  function applySettings(keepPlace) {
-    const anchor = keepPlace && state.book ? topClause() : -1;
+  // live: a slider is moving. Apply the values without measuring anything; the caller puts the book
+  // back in place once per frame.
+  function applySettings(keepPlace, live) {
+    const anchor = keepPlace ? placeMark() : null;
     const d = html.dataset, st = html.style;
     d.skin = S.theme; d.mode = S.mode; d.font = S.font; d.hl = S.hl; d.align = S.align; d.rails = S.rails;
     d.pn = S.pn ? 'on' : 'off'; d.hneg = S.hneg ? 'on' : 'off'; d.hpiv = S.hpiv ? 'on' : 'off'; d.hmeta = S.hmeta ? 'on' : 'off';
@@ -119,7 +121,8 @@
     kv.set('cs:settings', S);
     if (!S.autohide && state.chromeHidden) setChrome(true);
     wakeSync();
-    if (anchor >= 0) scrollToClause(anchor, { block: 'start', smooth: false });
+    if (live) return;
+    placeRestore(anchor);
     updateHeader();
   }
 
@@ -215,12 +218,20 @@
       toast('Settings reset to defaults', 'Undo', () => { replaceS(before); applySettings(true); if (openId === 'aa') buildAa(); });
     }
   });
+  // A slider can report many times a frame, and every font-size or spacing step re-flows the whole
+  // book. The value applies at once; the place to keep is read once at the start of a burst and the
+  // book is put back there once per frame, so it re-flows at most once a frame.
+  let slide = null; // the place mark of the current burst (or false: no book)
   $('aaBody').addEventListener('input', (e) => {
     const k = e.target.dataset.k; if (!k) return;
     S[k] = +e.target.value;
     $('out-' + k).textContent = CONTROLS.find((c) => c.k === k).fmt(S[k]);
-    applySettings(k !== 'wpm');
-    if (k === 'wpm') refreshBookHead();
+    if (k === 'wpm') { applySettings(false); refreshBookHead(); return; }
+    if (slide === null) {
+      slide = placeMark();
+      requestAnimationFrame(() => { const m = slide; slide = null; placeRestore(m); updateHeader(); });
+    }
+    applySettings(false, true);
   });
   const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -298,7 +309,7 @@
     state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = []; state.pins = [];
     hideBar();
     $('book').innerHTML = '<div class="empty"><b>Your library is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd">Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
-    $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = '';
+    $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = ''; $('top').style.setProperty('--p', 0); lastP = '';
     $('emptyAdd').onclick = () => $('file').click();
     $('emptySample').onclick = () => addSample().then(openBook);
   }
@@ -314,7 +325,7 @@
     const tmp = document.createElement('div'); tmp.innerHTML = bookHeadHTML(state.book);
     head.replaceWith(tmp.firstElementChild);
     document.title = state.book.title + ' · Codeshape';
-    lastHead = ''; updateHeader();
+    lastHead = ''; lastProg = ''; updateHeader();
   }
   let headObserver = null;
   function openBook(rec) {
@@ -322,7 +333,7 @@
     const book = CS.parse(rec.md, rec.filename);
     applyNames(book, rec);
     state.book = book; state.rec = rec; state.searchIndex = null; state.returnTo = null;
-    lastHead = ''; // new book: always rewrite the header
+    lastHead = ''; lastProg = ''; // new book: always rewrite the header
     $('book').innerHTML = renderBook(book);
     state.clauses = Array.from(document.querySelectorAll('#book .cl'));
     state.headings = Array.from(document.querySelectorAll('#book .chapter h1, #book .chapter h2, #book .chapter h3'));
@@ -375,6 +386,20 @@
     return ans;
   }
 
+  // Keep the reader's place across a change of layout (font, spacing, mode): note the clause at the
+  // reading line and where it sits on screen, then scroll so it sits there again. Measuring and
+  // restoring against the same point means repeated changes never creep, whatever the header does.
+  function placeMark() {
+    if (!state.book) return false;
+    const i = topClause(); const el = state.clauses[i];
+    return el ? { el, y: el.getBoundingClientRect().top } : false;
+  }
+  function placeRestore(m) {
+    if (!m || !m.el.isConnected) return;
+    const d = m.el.getBoundingClientRect().top - m.y;
+    if (Math.abs(d) >= 1) { state.progScrollUntil = Date.now() + 300; scroller.scrollTop += d; }
+  }
+
   function scrollToClause(i, { block = 'center', smooth = true, pulse = false } = {}) {
     const el = state.clauses[i]; if (!el) return;
     state.progScrollUntil = Date.now() + 900;
@@ -395,7 +420,7 @@
     return ans;
   }
 
-  let lastHead = '';
+  let lastHead = '', lastP = '', lastProg = '';
   function updateHeader() {
     if (!state.book) return;
     const line = readLine();
@@ -427,8 +452,11 @@
     const whole = S.prog === 'book' && state.totalWords > 0;
     const p = whole ? Math.min(1, (state.wordsBefore[ci] + ch.words * pc) / state.totalWords) : pc;
     const leftWords = whole ? state.totalWords * (1 - p) : ch.words * (1 - pc);
-    $('top').style.setProperty('--p', p.toFixed(3));
-    $('hProg').innerHTML = p >= 0.995 ? `<b>Done</b><br>${whole ? 'book' : 'chapter'}` : `<b>${Math.round(p * 100)}%</b><br>~${fmtMin(leftWords / wpm())} left`;
+    // Runs on every scroll frame: touch the DOM only when something visible changed.
+    const pv = p.toFixed(3);
+    if (pv !== lastP) { lastP = pv; $('top').style.setProperty('--p', pv); }
+    const prog = p >= 0.995 ? `<b>Done</b><br>${whole ? 'book' : 'chapter'}` : `<b>${Math.round(p * 100)}%</b><br>~${fmtMin(leftWords / wpm())} left`;
+    if (prog !== lastProg) { lastProg = prog; $('hProg').innerHTML = prog; }
   }
 
   // At the very top, remember "top" rather than the first clause (which may sit below the book title).

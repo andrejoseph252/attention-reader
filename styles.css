@@ -70,7 +70,7 @@ html.standalone[data-skin="day"] #sbar { background: linear-gradient(180deg, #1C
   transition: transform .32s var(--ease), opacity .25s;
 }
 .chrome-hidden #top { transform: translateY(-105%); opacity: 0; pointer-events: none; }
-#top::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: calc(var(--p, 0) * 100%); background: var(--accent); opacity: .75; transition: width .2s linear; }
+#top::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; transform: scaleX(var(--p, 0)); transform-origin: 0 0; background: var(--accent); opacity: .75; transition: transform .2s linear; }
 #top::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .5px; background: var(--line); }
 /* The whole bar is one button: tapping it opens Contents. */
 .where { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 2px 0; text-align: left; border-radius: 10px; }
