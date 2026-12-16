@@ -10,6 +10,12 @@
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const X_ICON = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const CHEV = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
+  const ICONS = {
+    pin: '<path d="M7 3.5h10v17l-5-3.6-5 3.6z"/>',
+    toc: '<path d="M4 6h2M9 6h11M4 12h2M11 12h9M4 18h2M13 18h7"/>',
+  };
+  // A quiet, centred empty state for a sheet: icon, one line in bold, a short explanation.
+  const emptyHint = (icon, title, text) => `<div class="emptyhint"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg><b>${title}</b><p>${text}</p></div>`;
 
   /* ================= Settings ================= */
   // Everything the Aa sheet controls, saved in cs:settings. An older save is merged over these
@@ -290,7 +296,7 @@
 
   function showEmpty() {
     state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = [];
-    $('book').innerHTML = '<div class="empty"><b>Your library is empty</b>Add Codeshape <code>.md</code> files from the library (the books button at the bottom left),<br>or restore the sample chapter.<div class="row" style="justify-content:center;margin-top:18px"><button class="btn primary" id="emptyAdd">Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
+    $('book').innerHTML = '<div class="empty"><b>Your library is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd">Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
     $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = '';
     $('emptyAdd').onclick = () => $('file').click();
     $('emptySample').onclick = () => addSample().then(openBook);
@@ -546,8 +552,8 @@
     const i = +cl.dataset.i; state.pins = state.pins.filter((p) => p.i !== i); cl.classList.remove('pinned'); savePins();
   }
   function buildPins() {
-    if (!state.book) { $('pinsBody').innerHTML = '<p class="hint">Open a book first.</p>'; return; }
-    if (!state.pins.length) { $('pinsBody').innerHTML = '<p class="hint">Nothing pinned yet. <b>Double-tap</b> a clause, or <b>press and hold</b> it, to keep it here with its place in the book.</p>'; return; }
+    if (!state.book) { $('pinsBody').innerHTML = emptyHint('pin', 'No book open', 'Open a book from the library to pin passages.'); return; }
+    if (!state.pins.length) { $('pinsBody').innerHTML = emptyHint('pin', 'Nothing pinned yet', '<b>Double-tap</b> a clause, or <b>press and hold</b> it, to keep it here with its place in the book.'); return; }
     $('pinsBody').innerHTML = '<ul class="list">' + state.pins.map((p) =>
       `<li><div class="main" data-i="${p.i}"><div class="loc">${esc(p.ch)}${p.sec && p.sec !== p.ch ? ' › ' + esc(p.sec) : ''}</div><div class="txt">${esc(p.text)}</div></div><button class="x" data-del="${p.i}" aria-label="Remove pin">${X_ICON}</button></li>`).join('') + '</ul>';
   }
@@ -573,7 +579,7 @@
 
   /* ================= TOC ================= */
   function buildToc() {
-    if (!state.book) { $('tocBody').innerHTML = '<p class="hint">Open a book first.</p>'; return; }
+    if (!state.book) { $('tocBody').innerHTML = emptyHint('toc', 'No book open', 'Open a book from the library to see its chapters.'); return; }
     const curCh = Math.max(0, lastAbove(state.chapters, readLine() + 40));
     const hi = lastAbove(state.headings, readLine() + 40);
     const curId = hi >= 0 ? state.headings[hi].id : '';

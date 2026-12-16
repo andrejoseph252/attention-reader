@@ -221,6 +221,14 @@ blockquote.rail-pulse { animation: rail 1.8s var(--ease); }
 /* Empty state */
 .empty { font-family: var(--ui); text-align: center; color: var(--dim); padding: 18vh 10px 0; font-size: 15px; }
 .empty b { color: var(--ink); display: block; font-size: 19px; margin-bottom: 8px; }
+.empty .row { justify-content: center; margin-top: 20px; }
+.empty .btn { color: var(--ink); }
+.empty .btn.primary { color: var(--bg); }
+.emptyhint { text-align: center; color: var(--dim); padding: 36px 16px 8px; font-size: 14px; line-height: 1.45; }
+.emptyhint svg { width: 30px; height: 30px; stroke-width: 1.5; opacity: .8; }
+.emptyhint b { display: block; color: var(--ink); font-size: 16px; font-weight: 600; margin: 10px 0 4px; }
+.emptyhint p { margin: 0 auto; max-width: 18rem; }
+.emptyhint p b { display: inline; font-size: inherit; margin: 0; color: inherit; }
 
 /* ---------- Sheets ---------- */
 #scrim { position: fixed; top: 0; left: 0; right: 0; height: calc(var(--app-h) + 120px); z-index: 30; background: rgba(0,0,0,.42); opacity: 0; pointer-events: none; transition: opacity .25s; }
@@ -378,6 +386,10 @@ textarea#pasteText { width: 100%; min-height: 160px; font: 14px/1.4 ui-monospace
 #dropzone > div { border: 2px dashed rgba(255,255,255,.6); border-radius: 18px; padding: 40px 30px; }
 body.dragging #dropzone { display: grid; }
 
+/* Keyboard focus (iPad keyboard, desktop): a clear ring in the accent colour. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#q:focus-visible, .rename input:focus-visible, textarea:focus-visible { outline: none; }
+.where:focus-visible { outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
   #top, #pill, .sheet, #toast, .sw, .sw::after { transition: none; }
   .cl.pulse, blockquote.rail-pulse { animation-duration: .01s; }
