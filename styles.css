@@ -320,6 +320,12 @@ html:not([data-mode="codeshape"]) .only-codeshape .cnote { display: block; }
 .accents button:first-child i { position: relative; }
 .accents button:first-child i::after { content: "A"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 12px/1 var(--ui); color: var(--bg); }
 .aafoot { display: flex; justify-content: center; margin: 28px 0 6px; }
+/* Short screens (a phone in landscape): no room for the preview card; the page above the sheet
+   still shows every change. */
+@media (max-height: 560px) {
+  #sheet-aa { height: calc(var(--app-h) * .86); }
+  .preview { display: none; }
+}
 
 /* TOC */
 .toc, .toc ul { list-style: none; margin: 0; padding: 0; }
