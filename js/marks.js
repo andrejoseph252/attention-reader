@@ -75,11 +75,64 @@
     return text ? { s, e, text } : null;
   }
 
+  /* ---- Finding text again after the book itself was edited (pure: works on clause texts) ----
+     Curly and straight quotes, dashes and odd spaces count as the same character, so a clean-up that
+     straightens quotes doesn't lose what was quoted. Each maps to one character: offsets stay put. */
+  const FOLD = { '‘': "'", '’': "'", '‚': "'", '‛': "'", '“': '"', '”': '"', '„': '"', '‟': '"', '–': '-', '—': '-', '\u00a0': ' ', '\t': ' ', '\n': ' ' };
+  const fold = (t) => String(t).replace(/[‘’‚‛“”„‟–—\u00a0\t\n]/g, (c) => FOLD[c]);
+  const same = (x, y) => fold(norm(x)) === fold(norm(y));
+  // Every place `want` occurs in the whole text, as { s, e }, nearest to clause `near` first.
+  function findQuote(texts, want, near) {
+    want = fold(norm(want)); if (!want) return [];
+    const starts = []; let joined = '';
+    for (const t of texts) { starts.push(joined.length); joined += fold(t) + ' '; }
+    const re = new RegExp(want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, ' +'), 'g');
+    const pos = (x) => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= x) lo = mid; else hi = mid - 1; } return { i: lo, o: x - starts[lo] }; };
+    const out = []; let m;
+    while ((m = re.exec(joined))) {
+      const s = pos(m.index), e = pos(m.index + m[0].length);
+      if (e.o === 0 && e.i > s.i) { e.i--; e.o = texts[e.i].length; }
+      e.o = Math.min(e.o, texts[e.i].length);
+      out.push({ s, e });
+      if (out.length > 200) break;
+    }
+    return out.sort((x, y) => Math.abs(x.s.i - near) - Math.abs(y.s.i - near));
+  }
+  // A clause whose whole text is `text` (a pin), nearest to `near`; -1 if there is none.
+  function findClause(texts, text, near) {
+    const want = fold(norm(text)); let best = -1;
+    if (want) for (let i = 0; i < texts.length; i++) if (fold(norm(texts[i])) === want && (best < 0 || Math.abs(i - near) < Math.abs(best - near))) best = i;
+    return best;
+  }
+  /* Old clause number -> new one after an edit, from the clause texts before and after: clauses before
+     the first change and after the last keep their place (shifted by the lines added or removed);
+     in between, a text that is unique on both sides still matches. -1: not known. */
+  function remap(oldT, newT) {
+    let pre = 0; while (pre < oldT.length && pre < newT.length && oldT[pre] === newT[pre]) pre++;
+    let suf = 0; while (suf < oldT.length - pre && suf < newT.length - pre && oldT[oldT.length - 1 - suf] === newT[newT.length - 1 - suf]) suf++;
+    const shift = newT.length - oldT.length, mid = new Map();
+    const count = (arr, from, to) => { const c = new Map(); for (let i = from; i < to; i++) c.set(arr[i], (c.get(arr[i]) || 0) + 1); return c; };
+    const co = count(oldT, pre, oldT.length - suf), cn = count(newT, pre, newT.length - suf);
+    const at = new Map(); for (let i = pre; i < newT.length - suf; i++) if (cn.get(newT[i]) === 1) at.set(newT[i], i);
+    for (let i = pre; i < oldT.length - suf; i++) if (co.get(oldT[i]) === 1 && at.has(oldT[i])) mid.set(i, at.get(oldT[i]));
+    return (i) => (i < pre ? i : i >= oldT.length - suf ? i + shift : mid.has(i) ? mid.get(i) : -1);
+  }
+
   // Where an annotation is now: its stored anchor if the quote still matches there, else the quote
-  // looked up a few clauses around it; null if it can't be found (shown as "moved" in the list).
-  function locate(clauses, a) {
+  // looked up a few clauses around it, else (with `ctx`, after an edit of the book) anywhere in the book,
+  // nearest to where it was; null if it can't be found (shown as "could not be found" in the list).
+  function locate(clauses, a, ctx) {
     const fits = (s, e) => clauses[s.i] && clauses[e.i] && s.i <= e.i && quote(clauses, s, e) === norm(a.text);
     if (a.s && a.e && fits(a.s, a.e)) return { s: a.s, e: a.e };
+    // After an edit, one that was looked for by its text and its surroundings and not found stays lost.
+    if (ctx && ctx.lost && ctx.lost.has(a.id)) return null;
+    const near = locateNear(clauses, a, fits);
+    if (near || !ctx || !a.s) return near;
+    ctx.texts = ctx.texts || clauses.map(clauseText);
+    for (const hit of findQuote(ctx.texts, a.text, a.s.i)) if (same(quote(clauses, hit.s, hit.e), a.text)) return hit;
+    return null;
+  }
+  function locateNear(clauses, a, fits) {
     const want = norm(a.text); if (!want || !a.s) return null;
     const from = Math.max(0, a.s.i - 8), to = Math.min(clauses.length - 1, (a.e ? a.e.i : a.s.i) + 8);
     const map = []; let joined = '';
@@ -121,16 +174,18 @@
 
   // Paint annotations into the page. With `only` (clause indices), just those clauses are cleared and
   // painted again; without it the page is assumed fresh. Returns true if an anchor was moved (save it).
-  function paint(clauses, anns, only) {
+  function paint(clauses, anns, only, ctx) {
     const set = only ? new Set(only) : null;
     if (set) for (const i of set) if (clauses[i]) clear(clauses[i]);
     let moved = false;
     const placed = [];
     for (const a of anns) {
-      const loc = locate(clauses, a);
+      const loc = locate(clauses, a, ctx);
       a.orphan = !loc;
       if (!loc) continue;
       if (loc.s.i !== a.s.i || loc.s.o !== a.s.o || loc.e.i !== a.e.i || loc.e.o !== a.e.o) { a.s = loc.s; a.e = loc.e; moved = true; }
+      // Found again with its quotes or dashes changed by an edit: keep the quote as the text now reads.
+      if (ctx) { const q = quote(clauses, a.s, a.e); if (q !== norm(a.text)) { a.text = q; moved = true; } }
       placed.push(a);
     }
     placed.sort(order);
@@ -165,7 +220,7 @@
     return L.join('\n') + '\n';
   }
 
-  const api = { COLORS, colorName, NOTE_SVG, clauseText, rangeToAnchor, quote, locate, paint, span, rects, toMarkdown };
+  const api = { COLORS, colorName, NOTE_SVG, clauseText, rangeToAnchor, quote, locate, paint, span, rects, toMarkdown, fold, findQuote, findClause, remap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (root.CS = root.CS || {}), (root.CS.marks = api);
 })(typeof self !== 'undefined' ? self : this);

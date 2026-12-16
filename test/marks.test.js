@@ -35,3 +35,16 @@ test('five named colours', () => {
   assert.equal(colorName('green'), 'Green');
   assert.equal(colorName('nope'), '');
 });
+
+test('after an edit: clause numbers map across, and quotes are found anywhere, quotes and dashes folded', () => {
+  const { remap, findQuote, findClause } = require('../js/marks.js');
+  const f = remap(['a', 'b', 'c', 'd'], ['new', 'a', 'b', 'c', 'd']);
+  assert.deepEqual([0, 1, 2, 3].map(f), [1, 2, 3, 4]);
+  const g = remap(['a', 'b', 'c', 'd'], ['a', 'X', 'c', 'd']);
+  assert.deepEqual([0, 1, 2, 3].map(g), [0, -1, 2, 3]);
+  const T = ['one two', 'He said ‘no’ — twice.', 'one two'];
+  assert.deepEqual(findQuote(T, "said 'no' - twice", 0)[0], { s: { i: 1, o: 3 }, e: { i: 1, o: 20 } });
+  assert.deepEqual(findQuote(T, 'one two', 2).map((h) => h.s.i), [2, 0], 'nearest first');
+  assert.equal(findClause(T, 'one  two', 1), 0);
+  assert.equal(findClause(T, 'missing', 1), -1);
+});
