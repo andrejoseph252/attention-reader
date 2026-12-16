@@ -416,8 +416,9 @@ textarea#pasteText { width: 100%; min-height: 160px; font: 16px/1.4 ui-monospace
 #toast {
   position: fixed; z-index: 40; left: 50%; top: calc(var(--app-h) - var(--safe-b) - 76px);
   transform: translate(-50%, calc(-100% + 16px)) scale(.97); opacity: 0; pointer-events: none;
-  display: flex; align-items: center; gap: var(--sp-1); max-width: calc(100vw - 32px); min-height: 48px;
-  padding: 2px 2px 2px var(--sp-5); border-radius: var(--r-full);
+  /* max-content: at left 50% it would otherwise shrink to half the screen and wrap short messages. */
+  display: flex; align-items: center; gap: var(--sp-1); width: max-content; max-width: calc(100vw - 32px); min-height: 48px;
+  padding: 2px 2px 2px var(--sp-5); border-radius: 24px;
   background: var(--panel); color: var(--ink); border: .5px solid var(--line);
   font: var(--fw-med) var(--fz-l)/1.3 var(--ui); box-shadow: 0 10px 30px rgba(0,0,0,.3), 0 1px 3px rgba(0,0,0,.12);
   transition: transform var(--dur-2) var(--ease), opacity var(--dur-1);
@@ -650,3 +651,87 @@ body.dragging #dropzone { display: grid; }
 .qopt[aria-checked="true"]::after { content: ""; position: absolute; left: 14px; top: 50%; width: 4px; height: 8px; margin-top: -6px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 #results li.isnote .loc { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { #selbar { transition: none; scale: 1; } }
+
+/* ---------- Contents: edit mode ---------- */
+.tochead { margin-bottom: var(--sp-1); }
+.tochead .nbtn.save { font-weight: var(--fw-semi); }
+/* Room below the last heading, so any row can be scrolled up clear of the keyboard. */
+#sheet-toc.editing .sbody { padding-bottom: calc(var(--safe-b) + var(--sp-5) + var(--kb, 0px) + 30vh); }
+.tehint { margin: 0 0 var(--sp-2); font-size: var(--fz-m); color: var(--dim); }
+.tedit { list-style: none; margin: 0; padding: 0; }
+.te { border-bottom: .5px solid var(--line); padding: var(--sp-1) 0; }
+.te.lv2 { padding-left: 14px; }
+.te.lv3, .te.lv4 { padding-left: 28px; }
+.terow { display: flex; align-items: center; gap: var(--sp-1); }
+.tlv { flex: none; min-width: 30px; font: var(--fw-semi) var(--fz-s)/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--dim); letter-spacing: -.04em; }
+.tin { flex: 1; min-width: 0; height: var(--tap); font: var(--fz-xl) var(--ui); color: var(--ink); background: transparent; border: 1.5px solid transparent; border-radius: var(--r-s); padding: 0 var(--sp-2); outline: none; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; }
+.te.lv1 .tin { font-weight: var(--fw-semi); }
+.te.lv3 .tin, .te.lv4 .tin { font-size: var(--fz-l); }
+.tin:focus { background: var(--panel2); border-color: var(--accent); }
+.tmore { flex: none; width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: var(--r-s); color: var(--dim); }
+.tmore[aria-expanded="true"] { background: var(--panel2); color: var(--ink); }
+.tnote { margin: -4px 0 var(--sp-1) 38px; font-size: var(--fz-m); color: var(--dim); }
+.te.empty .tlv { color: var(--accent); }
+.tmenu { margin: var(--sp-1) 0 var(--sp-2) 38px; padding: var(--sp-1); background: var(--panel2); border-radius: var(--r-m); }
+.tseg { display: flex; gap: 2px; padding: 2px; background: var(--panel); border-radius: var(--r-s); }
+.tseg button { flex: 1; min-width: 0; height: 36px; border-radius: 6px; font-size: var(--fz-m); font-weight: var(--fw-med); color: var(--dim); }
+.tseg button[aria-checked="true"] { background: var(--panel2); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+.tmenu .tseg { min-height: var(--tap); align-items: center; }
+.tact { display: block; width: 100%; min-height: var(--tap); padding: var(--sp-2) var(--sp-2); text-align: left; border-radius: var(--r-s); }
+.tact b { display: block; font-weight: var(--fw-med); }
+.tact small { display: block; font-size: var(--fz-m); color: var(--dim); }
+.tact.danger b { color: var(--neg); }
+.tact:active, .tseg button:active { opacity: .7; }
+.tetext { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-4) auto 0; }
+.tetext svg { width: 18px; height: 18px; }
+
+/* ---------- Text editor ---------- */
+#mdCancel.armed { color: var(--neg); font-weight: var(--fw-semi); }
+#sheet-md .nhead { margin-bottom: 0; }
+.mdtools { display: flex; align-items: center; gap: 2px; margin: 0 -4px; }
+.mdtab { height: var(--tap); padding: 0 2px; flex: none; }
+.mdtab span { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--sp-3); border-radius: var(--r-full); background: var(--panel2); font-size: var(--fz-m); font-weight: var(--fw-med); color: var(--dim); }
+.mdtab svg { width: 16px; height: 16px; }
+.mdtab[aria-pressed="true"] span { background: var(--ink); color: var(--bg); }
+.mdstats { flex: 1; min-width: 0; text-align: right; font-size: var(--fz-s); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
+.mdpanel { padding: var(--sp-1) 0 var(--sp-2); }
+.mdrow { display: flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-1); }
+.mdrow input { flex: 1; min-width: 0; height: var(--tap); font: 16px ui-monospace, "SF Mono", Menlo, monospace; padding: 0 var(--sp-3); border-radius: var(--r-m); border: 1.5px solid transparent; background: var(--panel2); color: var(--ink); outline: none; -webkit-appearance: none; appearance: none; }
+.mdrow input:focus { border-color: var(--accent); }
+.mdcount { flex: none; font-size: var(--fz-s); color: var(--dim); font-variant-numeric: tabular-nums; max-width: 86px; text-align: right; }
+.mdcount.err { color: var(--neg); }
+.mdbtn { flex: none; width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: var(--r-m); color: var(--accent); }
+.mdbtn.txt { width: auto; min-width: var(--tap); padding: 0 var(--sp-2); font-size: var(--fz-l); font-weight: var(--fw-med); }
+.mdbtn:disabled { color: var(--faint); }
+.mdbtn:active { background: var(--panel2); }
+.mdrow.opts { gap: var(--sp-3); margin-top: 0; }
+.mdrow.opts .qopt { padding-left: 0; }
+#mdFix { max-height: 42vh; overflow-y: auto; overscroll-behavior: contain; }
+.fixes { list-style: none; margin: 0; padding: 0; }
+.fixes li { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: .5px solid var(--line); }
+.fx { flex: 1; min-width: 0; }
+.fx b { display: block; font-weight: var(--fw-med); font-size: var(--fz-l); }
+.fx small { display: block; font-size: var(--fz-s); color: var(--dim); }
+.fxs { margin-top: var(--sp-1); font: var(--fz-s)/1.4 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+.fxs span { display: block; }
+.fxs .was { color: var(--dim); text-decoration: line-through; text-decoration-color: var(--faint); }
+.fxs .now::before { content: "→ "; color: var(--accent); }
+.fixes .btn { flex: none; min-width: 76px; }
+.fixes .btn:disabled { color: var(--faint); background: none; }
+.fxh { margin: var(--sp-3) 0 0; font-size: var(--fz-s); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); font-weight: var(--fw-semi); }
+.presets { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 0 -2px; }
+.presets button { height: var(--tap); padding: 0 2px; }
+.presets span { display: inline-flex; align-items: center; height: 32px; padding: 0 var(--sp-3); border-radius: var(--r-full); background: var(--panel2); font: var(--fz-m) ui-monospace, "SF Mono", Menlo, monospace; }
+/* The text fills the rest of the sheet and scrolls by itself; it ends above the keyboard (--kb). */
+#sheet-md .sbody { display: flex; flex-direction: column; overflow: hidden; padding-bottom: max(calc(var(--safe-b) + var(--sp-2)), calc(var(--kb, 0px) + var(--sp-2))); }
+.mdwrap { position: relative; flex: 1; min-height: 120px; border-radius: var(--r-m); background: var(--panel2); overflow: hidden; }
+.mdwrap textarea, .mdback {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; padding: var(--sp-3);
+  font: 16px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 0; tab-size: 4;
+  white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
+  overflow-y: scroll; overflow-x: hidden; scrollbar-gutter: stable;
+}
+.mdwrap textarea { z-index: 1; background: transparent; color: var(--ink); resize: none; outline: none; -webkit-appearance: none; appearance: none; caret-color: var(--accent); }
+.mdback { color: transparent; pointer-events: none; }
+.mdback mark { color: transparent; background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 2px; }
+.mdback mark.cur { background: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 1.5px var(--accent); }

@@ -328,7 +328,9 @@
     lastHead = ''; lastProg = ''; updateHeader();
   }
   let headObserver = null;
-  function openBook(rec) {
+  // edit: { oldTexts } when the open book's own text was just edited: its annotations are found again
+  // by their text before they are painted (see reanchor), and edit.lost counts those that weren't.
+  function openBook(rec, edit) {
     if (!rec) return showEmpty();
     const book = CS.parse(rec.md, rec.filename);
     applyNames(book, rec);
@@ -340,12 +342,14 @@
     state.chapters = Array.from(document.querySelectorAll('#book .chapter'));
     // Words before each chapter, for whole-book progress.
     let acc = 0; state.wordsBefore = book.chapters.map((c) => { const b = acc; acc += c.words || 0; return b; }); state.totalWords = acc;
+    const ctx = edit ? reanchor(rec.id, edit) : null;
     state.pins = kv.get('cs:pins:' + rec.id, []);
-    for (const p of state.pins) if (state.clauses[p.i]) state.clauses[p.i].classList.add('pinned');
+    for (const p of state.pins) if (!p.orphan && state.clauses[p.i]) state.clauses[p.i].classList.add('pinned');
     // Highlights and notes are painted into the fresh page; an anchor the text moved under is saved again.
     hideBar();
     state.anns = loadAnns(rec.id);
-    if (M.paint(state.clauses, state.anns)) saveAnns();
+    if (M.paint(state.clauses, state.anns, null, ctx)) saveAnns();
+    if (edit) edit.lost = state.anns.filter((a) => a.orphan).length + state.pins.filter((p) => p.orphan).length;
     kv.set('cs:last', rec.id); kv.set('cs:opened:' + rec.id, Date.now());
     document.title = book.title + ' · Codeshape';
 
@@ -575,7 +579,7 @@
   function togglePin(cl) {
     if (!state.rec) return;
     const i = +cl.dataset.i;
-    const at = state.pins.findIndex((p) => p.i === i);
+    const at = state.pins.findIndex((p) => p.i === i && !p.orphan);
     if (navigator.vibrate) navigator.vibrate(12);
     if (at >= 0) {
       const removed = state.pins.splice(at, 1)[0];
@@ -589,7 +593,7 @@
     }
   }
   function togglePinSilently(cl) {
-    const i = +cl.dataset.i; state.pins = state.pins.filter((p) => p.i !== i); cl.classList.remove('pinned'); savePins();
+    const i = +cl.dataset.i; state.pins = state.pins.filter((p) => p.i !== i || p.orphan); cl.classList.remove('pinned'); savePins();
   }
 
   /* ================= Highlights & notes ================= */
@@ -772,7 +776,7 @@
   function annItems() {
     const out = [];
     for (const a of state.anns) out.push({ kind: a.c ? 'hl' : 'note', key: 'a:' + a.id, i: a.s.i, o: a.s.o, a, text: a.text, note: a.note || '', c: a.c });
-    for (const p of state.pins) out.push({ kind: 'pin', key: 'p:' + p.i, i: p.i, o: -1, p, text: p.text, note: '' });
+    for (const p of state.pins) out.push({ kind: 'pin', key: 'p:' + p.i + (p.orphan ? 'o' : ''), i: p.i, o: -1, p, text: p.text, note: '' });
     return out.sort((x, y) => x.i - y.i || x.o - y.o);
   }
   const passes = (it, f) => f === 'all' || (f === 'hl' && it.kind === 'hl') || (f === 'notes' && !!it.note) || (f === 'pins' && it.kind === 'pin');
@@ -795,11 +799,11 @@
       const sec = sectionOf(it.i);
       const kindLabel = it.kind === 'pin' ? `${PIN_SVG}Pin` : it.kind === 'note' ? `${M.NOTE_SVG}Note` : `<i class="dot" style="background:${swatch(it.c)}"></i>${M.colorName(it.c)}`;
       const edge = it.kind === 'hl' ? swatch(it.c) : it.kind === 'pin' ? 'var(--accent)' : 'var(--faint)';
-      h += `<li class="ann k-${it.kind}${it.a && it.a.orphan ? ' orphan' : ''}"><div class="main" data-i="${it.i}">` +
+      h += `<li class="ann k-${it.kind}${(it.a || it.p).orphan ? ' orphan' : ''}"><div class="main" data-i="${it.i}">` +
         `<div class="loc"><span class="kind">${kindLabel}</span>${sec ? `<span>${esc(sec)}</span>` : ''}</div>` +
         `<div class="q" style="--hlbar:${edge}">${esc(it.text)}</div>` +
         (it.note ? `<div class="anote">${esc(it.note)}</div>` : '') +
-        (it.a && it.a.orphan ? '<div class="sub">This passage could not be found in the text any more.</div>' : '') +
+        ((it.a || it.p).orphan ? '<div class="sub">This passage could not be found in the text any more.</div>' : '') +
         `</div><div class="acts"><button class="x" data-note="${it.key}" aria-label="${it.note ? 'Edit note' : 'Add note'}">${M.NOTE_SVG}</button>` +
         `<button class="x" data-del="${it.key}" aria-label="Delete">${X_ICON}</button></div></li>`;
     }
@@ -812,10 +816,12 @@
     if (del) {
       const [k, v] = del.dataset.del.split(':');
       if (k === 'a') { removeAnn(v); return; }
-      const i = +v, cl = state.clauses[i], gone = state.pins.find((p) => p.i === i);
-      if (cl) togglePinSilently(cl); else { state.pins = state.pins.filter((p) => p.i !== i); savePins(); }
+      // "p:12", or "p:12o" for a pin whose clause could not be found after an edit of the book.
+      const i = parseInt(v, 10), orphan = /o$/.test(v), cl = orphan ? null : state.clauses[i];
+      const gone = state.pins.find((p) => p.i === i && !!p.orphan === orphan);
+      state.pins = state.pins.filter((p) => p !== gone); savePins(); if (cl) cl.classList.remove('pinned');
       buildAnns();
-      if (gone) toast('Pin removed', 'Undo', () => { if (!state.pins.some((p) => p.i === i)) { state.pins.push(gone); state.pins.sort((a, b) => a.i - b.i); savePins(); if (cl) cl.classList.add('pinned'); refreshAnnSheet(); } });
+      if (gone) toast('Pin removed', 'Undo', () => { if (!state.pins.includes(gone)) { state.pins.push(gone); state.pins.sort((a, b) => a.i - b.i); savePins(); if (cl) cl.classList.add('pinned'); refreshAnnSheet(); } });
       return;
     }
     const nb = e.target.closest('[data-note]');
@@ -823,7 +829,7 @@
       const [k, v] = nb.dataset.note.split(':');
       if (k === 'a') { openNote({ id: v }); return; }
       // A note on a pinned clause: a note without colour over the whole clause (reused if there is one).
-      const i = +v, cl = state.clauses[i]; if (!cl) return;
+      const i = +v, cl = /o$/.test(v) ? null : state.clauses[i]; if (!cl) return;
       const len = M.clauseText(cl).length;
       const had = state.anns.find((a) => !a.c && a.s.i === i && a.e.i === i && a.s.o === 0 && a.e.o === len);
       if (had) openNote({ id: had.id });
@@ -880,6 +886,8 @@
 
   /* ================= TOC ================= */
   function buildToc() {
+    paintTocHead();
+    if (tocEditing && state.book) return buildTocEdit();
     if (!state.book) { $('tocBody').innerHTML = emptyHint('toc', 'No book open', 'Open a book from the library to see its chapters.'); return; }
     const curCh = Math.max(0, lastAbove(state.chapters, readLine() + 40));
     const hi = lastAbove(state.headings, readLine() + 40);
@@ -1146,6 +1154,7 @@
       `<div class="bm-s">${[b.author, `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}`, progressLine(b, p)].filter(Boolean).map(esc).join(' · ')}</div></div></div>` +
       `<button data-act="open"><svg viewBox="0 0 24 24"><path d="M4 5.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v13c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2z"/><path d="M12 6.7v13"/></svg>${state.rec && state.rec.id === id ? 'Keep reading' : 'Open'}</button>` +
       `<button data-act="sections"><svg viewBox="0 0 24 24"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5M12 11.5v6M9 14.5h6"/></svg>Add sections</button>` +
+      `<button data-act="edit"><svg viewBox="0 0 24 24"><path d="M8 7.5L3.5 12 8 16.5M16 7.5l4.5 4.5-4.5 4.5M13.5 5l-3 14"/></svg>Edit text</button>` +
       `<button data-act="rename"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Rename</button>` +
       `<button data-act="cover"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/></svg>${b.cover ? 'Change cover image' : 'Choose cover image'}</button>` +
       (b.cover ? `<button data-act="uncover"><svg viewBox="0 0 24 24"><path d="M5 5l14 14"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/></svg>Use generated cover</button>` : '') +
@@ -1187,6 +1196,10 @@
     if (act === 'cancel') return closeBookMenu();
     if (act === 'open') { closeBookMenu(); return openFromLib(id); }
     if (act === 'rename') return showRename(id);
+    if (act === 'edit') {
+      closeBookMenu();
+      return CS.books.get(id).then((b) => { if (!b) return; if (!state.rec || state.rec.id !== id) openBook(b); openMdEditor(); });
+    }
     if (act === 'sections') { $('sectionFile').dataset.for = id; $('sectionFile').click(); return; }
     if (act === 'cover') { $('coverFile').dataset.for = id; $('coverFile').click(); return; }
     if (act === 'uncover') { closeBookMenu(); updateBook(id, (b) => { delete b.cover; }).then(buildLib); return; }
@@ -1298,11 +1311,378 @@
   addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
   addEventListener('drop', (e) => { if (!document.body.classList.contains('dragging')) return; e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); addFiles(e.dataTransfer.files); });
 
+  /* ================= Editing the book's text ================= */
+  /* Every edit (a heading in Contents, or the whole text in the editor) is saved the same way: the new
+     Markdown replaces the old, the book is parsed and drawn again, and the reader stays where they were.
+     Clause numbers can shift, so pins, highlights and notes are found again by their text (reanchor). */
+  const ED = CS.mdedit;
+  // Called by openBook(rec, edit) once the new page is in place and before anything is painted.
+  function reanchor(id, edit) {
+    const newT = state.clauses.map(M.clauseText), oldT = edit.oldTexts || [];
+    const map = M.remap(oldT, newT), last = newT.length - 1;
+    const clamp = (i) => Math.max(0, Math.min(last, i));
+    // Where old clause i is now: matched exactly, or placed by its nearest matched neighbour.
+    const est = (i) => {
+      const j = map(i); if (j >= 0) return j;
+      for (let d = 1; d < 400; d++) {
+        const a = i - d >= 0 ? map(i - d) : -1; if (a >= 0) return clamp(a + d);
+        const b = i + d < oldT.length ? map(i + d) : -1; if (b >= 0) return clamp(b - d);
+      }
+      return clamp(i);
+    };
+    edit.est = est;
+    const isAt = (i, text) => i >= 0 && i <= last && M.findClause([newT[i]], text, 0) === 0;
+    // Pins hold a whole clause: the clause with the same text nearest to where it should be.
+    const pins = kv.get('cs:pins:' + id, []);
+    if (Array.isArray(pins) && pins.length) {
+      for (const p of pins) {
+        const g = est(p.i);
+        let at = isAt(g, p.text) ? g : M.findClause(newT, p.text || '', g);
+        // Found somewhere else: trust it if the text occurs once, or the clause next to it is the same.
+        if (at >= 0 && at !== g && map(p.i) < 0) {
+          const others = newT.filter((t, k) => k !== at && isAt(k, p.text)).length;
+          const nb = (oldT[p.i - 1] != null && oldT[p.i - 1] === newT[at - 1]) || (oldT[p.i + 1] != null && oldT[p.i + 1] === newT[at + 1]);
+          if (others && !nb) at = -1;
+        }
+        if (at < 0) { p.orphan = true; continue; }
+        delete p.orphan; p.i = at;
+        const cl = state.clauses[at], hk = headingFor(cl), chEl = cl.closest('.chapter');
+        const ch = chEl && state.book.chapters[+chEl.dataset.ch];
+        if (ch) p.ch = ch.title;
+        p.sec = hk >= 0 && state.headings[hk].tagName !== 'H1' && +state.headings[hk].dataset.ch === +chEl.dataset.ch ? state.headings[hk].textContent : '';
+      }
+      pins.sort((a, b) => a.i - b.i);
+      kv.set('cs:pins:' + id, pins);
+    }
+    // Highlights and notes: moved to where their clauses went, then checked against their quote by
+    // paint() (nearby first, then the whole book).
+    // When a clause it touched was changed or removed, it is looked up by its quote, and a place is only
+    // taken if the text just around it agrees too (a short quote like "the Lord" is found everywhere).
+    const anns = loadAnns(id), lost = new Set();
+    const F = (t) => M.fold(t || '');
+    const tail = (a, b) => { let k = 0; while (k < a.length && k < b.length && a[a.length - 1 - k] === b[b.length - 1 - k]) k++; return k; };
+    const head = (a, b) => { let k = 0; while (k < a.length && k < b.length && a[k] === b[k]) k++; return k; };
+    for (const a of anns) {
+      const len = a.e.i - a.s.i;
+      if (map(a.s.i) >= 0 && map(a.e.i) >= 0 && map(a.e.i) - map(a.s.i) === len) { a.s = { i: map(a.s.i), o: a.s.o }; a.e = { i: map(a.e.i), o: a.e.o }; continue; }
+      const before = F((oldT[a.s.i] || '').slice(Math.max(0, a.s.o - 24), a.s.o)), after = F((oldT[a.e.i] || '').slice(a.e.o, a.e.o + 24));
+      const need = Math.min(8, before.length + after.length);
+      let best = null, bestScore = -1;
+      for (const hit of M.findQuote(newT, a.text, est(a.s.i)).slice(0, 60)) {
+        const sc = tail(before, F(newT[hit.s.i].slice(Math.max(0, hit.s.o - 24), hit.s.o))) + head(after, F(newT[hit.e.i].slice(hit.e.o, hit.e.o + 24)));
+        if (sc > bestScore) { best = hit; bestScore = sc; }
+      }
+      if (best && bestScore >= need) { a.s = best.s; a.e = best.e; } else { lost.add(a.id); const s = est(a.s.i); a.s = { i: s, o: a.s.o }; a.e = { i: clamp(s + len), o: a.e.o }; }
+    }
+    if (anns.length) kv.set(annKey(id), anns);
+    const pos = kv.get('cs:pos:' + id, null);
+    if (pos && !pos.top && Number.isInteger(pos.i)) kv.set('cs:pos:' + id, Object.assign(pos, { i: est(pos.i) }));
+    return { texts: newT, lost };
+  }
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const lostNote = (n) => (n ? ` · ${plural(n, 'annotation')} could not be found` : '');
+  // Save new Markdown for the open book. msg: the toast (with Undo) to show; then() runs after the save.
+  function saveBookMd(md, msg, then) {
+    if (!state.rec) return Promise.resolve(null);
+    const id = state.rec.id, before = state.rec.md;
+    if (md === before) { if (then) then(); return Promise.resolve(null); }
+    const edit = { oldTexts: state.clauses.map(M.clauseText) };
+    const m = placeMark(), mi = m ? state.clauses.indexOf(m.el) : -1;
+    return updateBook(id, (r) => {
+      r.md = md;
+      Object.assign(r, metaOf(md, r.filename));
+      if (r.rename) r.title = r.rename;
+      if (r.authorRename != null) r.author = r.authorRename;
+    }).then(() => CS.books.get(id)).then((r) => {
+      if (!r || !state.rec || state.rec.id !== id) return null;
+      openBook(r, edit);
+      // Put the reader back exactly: the clause that was at the reading line, at the same height.
+      if (mi >= 0) requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+        const el = state.clauses[edit.est(mi)]; if (!el) return;
+        state.progScrollUntil = Date.now() + 600;
+        scroller.scrollTop += el.getBoundingClientRect().top - m.y;
+        savePosNow(); updateHeader();
+      })));
+      if (openId === 'toc') buildToc();
+      if ($('sheet-lib').classList.contains('open')) buildLib();
+      if (then) then(edit);
+      if (msg) toast(msg + lostNote(edit.lost), 'Undo', () => saveBookMd(before, 'Undone', then), edit.lost ? 7000 : 0);
+      return edit;
+    }).catch((err) => { toast('Could not save: ' + (err && err.message || err)); return null; });
+  }
+
+  /* ---- Contents: edit mode ----
+     Each heading of the book's Markdown is a text field. A rename rewrites only that heading's line;
+     the "…" menu changes its level, merges an empty label ("# II") into the heading after it, or deletes
+     the heading line (the text under it stays). Every change can be undone from the toast. */
+  let tocEditing = false, tocMenuN = -1;
+  const LEVELS = [[1, 'Chapter'], [2, 'Section'], [3, 'Subsection']];
+  function paintTocHead() {
+    const b = $('tocEdit');
+    b.textContent = tocEditing ? 'Done' : 'Edit';
+    b.classList.toggle('save', tocEditing);
+    b.hidden = !state.book;
+    $('sheet-toc').classList.toggle('editing', tocEditing);
+  }
+  function setTocEditing(on) {
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#tocBody')) document.activeElement.blur();
+    tocEditing = !!on && !!state.book; tocMenuN = -1;
+    buildToc();
+    $('sheet-toc').querySelector('.sbody').scrollTop = 0;
+  }
+  $('tocEdit').addEventListener('click', () => setTocEditing(!tocEditing));
+  function buildTocEdit() {
+    const body = $('tocBody'), sb = body.parentElement, keepTop = sb.scrollTop;
+    const act = document.activeElement, focusN = act && act.classList && act.classList.contains('tin') ? +act.dataset.n : -1;
+    const hs = ED.headings(state.rec.md);
+    let h = '<p class="tehint">Rename a heading by typing over it. Use … to change its level, merge it or delete it.</p>';
+    if (!hs.length) h += '<p class="tehint">This book has no headings yet. Add them in the text: a line that starts with # is a chapter, ## a section, ### a subsection.</p>';
+    h += '<ul class="tedit">' + hs.map((x) => {
+      const lv = Math.min(x.level, 4), merge = ED.canMerge(state.rec.md, x.n), open = tocMenuN === x.n;
+      const name = (LEVELS.find((l) => l[0] === x.level) || [0, 'Heading ' + x.level])[1];
+      return `<li class="te lv${lv}${x.empty ? ' empty' : ''}${open ? ' open' : ''}" data-n="${x.n}">` +
+        `<div class="terow"><span class="tlv" title="${name}">${'#'.repeat(x.level)}</span>` +
+        `<input class="tin" data-n="${x.n}" value="${esc(x.text)}" data-orig="${esc(x.text)}" aria-label="${name} title" autocomplete="off" enterkeyhint="done" spellcheck="true">` +
+        `<button class="tmore" data-n="${x.n}" aria-label="Options for this heading" aria-expanded="${open}">${MORE}</button></div>` +
+        (x.empty ? `<div class="tnote">${merge ? 'Nothing under it: a label? Merge it into the next heading.' : 'No text under it.'}</div>` : '') +
+        (open ? `<div class="tmenu" role="group" aria-label="Heading options"><div class="tseg" role="radiogroup" aria-label="Level">` +
+          LEVELS.map(([l, n]) => `<button role="radio" data-lv="${l}" aria-checked="${x.level === l}">${n}</button>`).join('') + '</div>' +
+          (merge ? `<button class="tact" data-act="merge"><b>Merge into next</b><small>${x.level === 1 ? 'Shows it above the next chapter’s title' : 'Joins the two: “' + esc(x.text) + ' · …”'}</small></button>` : '') +
+          `<button class="tact danger" data-act="del"><b>Delete heading</b><small>Only this line; the text under it stays</small></button></div>` : '') +
+        '</li>';
+    }).join('') + '</ul>' +
+      '<button class="btn tetext" id="tocText"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Edit text…</button>';
+    body.innerHTML = h;
+    sb.scrollTop = keepTop;
+    if (focusN >= 0) { const inp = body.querySelector(`.tin[data-n="${focusN}"]`); if (inp) inp.focus({ preventScroll: true }); }
+  }
+  // Rename: on Enter or when the field loses focus.
+  function commitHeading(inp) {
+    const n = +inp.dataset.n, orig = inp.dataset.orig, text = inp.value.replace(/\s+/g, ' ').trim();
+    if (text === orig.replace(/\s+/g, ' ').trim()) { inp.value = orig; return; }
+    if (!text) { inp.value = orig; toast('A heading needs some text: use Delete heading to remove it'); return; }
+    inp.dataset.orig = text;
+    saveBookMd(ED.setHeading(state.rec.md, n, { text }), 'Heading renamed');
+  }
+  $('tocBody').addEventListener('change', (e) => { if (e.target.classList.contains('tin')) commitHeading(e.target); });
+  $('tocBody').addEventListener('keydown', (e) => {
+    if (!e.target.classList.contains('tin')) return;
+    if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    if (e.key === 'Escape') { e.stopPropagation(); e.target.value = e.target.dataset.orig; e.target.blur(); }
+  });
+  // Keep the focused heading clear of the keyboard: scroll its row to the top of the list.
+  function tocRowToTop() {
+    const a = document.activeElement; if (!a || !a.classList || !a.classList.contains('tin')) return;
+    const sb = $('sheet-toc').querySelector('.sbody'), row = a.closest('.te');
+    sb.scrollTop += row.getBoundingClientRect().top - sb.getBoundingClientRect().top - 8;
+    if (window.scrollY) window.scrollTo(0, 0);
+  }
+  $('tocBody').addEventListener('focusin', (e) => {
+    if (!e.target.classList.contains('tin')) return;
+    if (tocMenuN >= 0) { tocMenuN = -1; const o = $('tocBody').querySelector('.te.open'); if (o) { o.classList.remove('open'); const m = o.querySelector('.tmenu'); if (m) m.remove(); } }
+    setTimeout(tocRowToTop, 60); setTimeout(tocRowToTop, 400);
+  });
+  function tocChange(md, msg) { tocMenuN = -1; saveBookMd(md, msg); }
+  $('tocBody').addEventListener('click', (e) => {
+    if (!tocEditing) return;
+    if (e.target.closest('#tocText')) { openMdEditor('toc'); return; }
+    const more = e.target.closest('.tmore');
+    if (more) { const n = +more.dataset.n; tocMenuN = tocMenuN === n ? -1 : n; buildTocEdit(); return; }
+    const li = e.target.closest('.te'); if (!li) return;
+    const n = +li.dataset.n, md = state.rec.md;
+    const lv = e.target.closest('[data-lv]');
+    if (lv) {
+      const l = +lv.dataset.lv, cur = (ED.headings(md).find((x) => x.n === n) || {}).level;
+      if (l !== cur) tocChange(ED.setHeading(md, n, { level: l }), 'Made a ' + LEVELS[l - 1][1].toLowerCase());
+      return;
+    }
+    const act = e.target.closest('.tact');
+    if (act && act.dataset.act === 'merge') tocChange(ED.mergeNext(md, n), 'Merged into the next heading');
+    if (act && act.dataset.act === 'del') tocChange(ED.deleteHeading(md, n), 'Heading deleted · its text stays');
+  });
+
+  /* ---- The text editor: the book's Markdown, with find & replace and clean-ups ----
+     Typing only marks the text as changed; counts and match marks are worked out a moment after
+     typing stops, and nothing is parsed until Save. */
+  const mde = { orig: '', back: null, armed: 0, list: [], cur: -1, err: '', panel: '', findT: null, statT: null };
+  const ta = $('mdText'), mdBack = $('mdBack');
+  const mdOpts = () => ({ regex: $('mdRegex').getAttribute('aria-checked') === 'true', cs: $('mdCase').getAttribute('aria-checked') === 'true' });
+  const mdDirty = () => openId === 'md' && ta.value !== mde.orig;
+  function openMdEditor(back) {
+    if (!state.rec) return;
+    mde.back = back || null;
+    ta.value = state.rec.md;
+    mde.orig = ta.value; mde.list = []; mde.cur = -1; disarmMd();
+    openSheet('md');
+    ta.scrollTop = 0; ta.setSelectionRange(0, 0);
+    mdPanel(mde.panel); mdStats(); runMdFind();
+  }
+  function leaveMd(force) {
+    if (!force && mdDirty()) { armMd(); return; }
+    disarmMd();
+    const back = mde.back; mde.back = null;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    ta.value = ''; mdBack.textContent = ''; mde.orig = '';
+    if (back === 'toc') { tocEditing = true; openSheet('toc'); } else closeSheet(true);
+  }
+  // Two taps to throw edits away: the first turns Cancel into "Discard", for a few seconds.
+  function armMd() {
+    const b = $('mdCancel');
+    if (mde.armed && Date.now() - mde.armed < 4000) return leaveMd(true);
+    mde.armed = Date.now(); b.textContent = 'Discard'; b.classList.add('armed');
+    toast('You have unsaved changes', 'Discard', () => leaveMd(true), 4000);
+    clearTimeout(mde.armT); mde.armT = setTimeout(disarmMd, 4000);
+  }
+  function disarmMd() { mde.armed = 0; clearTimeout(mde.armT); $('mdCancel').textContent = 'Cancel'; $('mdCancel').classList.remove('armed'); }
+  $('mdCancel').onclick = () => leaveMd(false);
+  $('mdSave').onclick = () => {
+    const text = ta.value;
+    if (text === mde.orig) return leaveMd(true);
+    const back = mde.back;
+    mde.orig = text; // saved: leaving is safe now
+    leaveMd(true);
+    saveBookMd(text, 'Text saved', () => { if (back === 'toc' && openId === 'toc') buildToc(); });
+  };
+  function mdStats() {
+    const v = ta.value, lines = v ? v.split('\n').length : 0;
+    $('mdStats').textContent = `${lines.toLocaleString()} lines · ${Math.max(1, Math.round(v.length / 1024))} KB${mdDirty() ? ' · edited' : ''}`;
+  }
+  ta.addEventListener('input', () => {
+    if (mde.armed) disarmMd();
+    // The marks behind the text no longer line up: drop them until typing stops.
+    if (mde.list.length) { mdBack.textContent = ''; mde.list = []; mde.cur = -1; }
+    clearTimeout(mde.findT); clearTimeout(mde.statT);
+    if ($('mdQ').value) mde.findT = setTimeout(() => runMdFind(true), 450);
+    mde.statT = setTimeout(() => { mdStats(); if (mde.panel === 'fix') buildFixes(); }, 600);
+  });
+  ta.addEventListener('scroll', () => { mdBack.scrollTop = ta.scrollTop; }, { passive: true });
+
+  // Panels under the head: Find, Clean up (one at a time, or none).
+  function mdPanel(p) {
+    mde.panel = p;
+    $('mdFind').hidden = p !== 'find'; $('mdFix').hidden = p !== 'fix';
+    $('mdTabFind').setAttribute('aria-pressed', p === 'find'); $('mdTabFix').setAttribute('aria-pressed', p === 'fix');
+    if (p === 'fix') buildFixes();
+    if (p !== 'find') { mde.list = []; mde.cur = -1; mdBack.textContent = ''; } else runMdFind(true);
+  }
+  $('mdTabFind').onclick = () => { mdPanel(mde.panel === 'find' ? '' : 'find'); if (mde.panel === 'find') $('mdQ').focus(); };
+  $('mdTabFix').onclick = () => mdPanel(mde.panel === 'fix' ? '' : 'fix');
+
+  // Find: every match is marked on a layer behind the (transparent) text; the current one is stronger.
+  function paintMdMarks() {
+    if (!mde.list.length) { mdBack.textContent = ''; return; }
+    const v = ta.value; let h = '', pos = 0;
+    mde.list.forEach(([s, e], k) => { h += esc(v.slice(pos, s)) + `<mark${k === mde.cur ? ' class="cur"' : ''}>${esc(v.slice(s, e))}</mark>`; pos = e; });
+    mdBack.innerHTML = h + esc(v.slice(pos)) + '\n ';
+    mdBack.scrollTop = ta.scrollTop;
+  }
+  function runMdFind(keepCur) {
+    const q = $('mdQ').value;
+    if (mde.panel !== 'find' || !q) { mde.list = []; mde.cur = -1; mde.err = ''; paintMdMarks(); paintMdCount(); return; }
+    const r = ED.findAll(ta.value, q, mdOpts());
+    const prev = mde.list[mde.cur];
+    mde.list = r.list; mde.err = r.error || '';
+    mde.cur = keepCur && prev ? mde.list.findIndex((m) => m[0] >= prev[0]) : -1;
+    paintMdMarks(); paintMdCount();
+  }
+  function paintMdCount() {
+    const n = mde.list.length, el = $('mdCount');
+    el.classList.toggle('err', !!mde.err);
+    el.textContent = mde.err ? 'Invalid pattern' : !$('mdQ').value ? '' : !n ? 'No matches' : mde.cur >= 0 ? `${mde.cur + 1} of ${n}` : plural(n, 'match').replace('matchs', 'matches');
+    el.title = mde.err;
+    $('mdPrev').disabled = $('mdNext').disabled = !n;
+    $('mdRep').disabled = mde.cur < 0; $('mdAll').disabled = !n;
+  }
+  function mdGo(dir) {
+    const n = mde.list.length; if (!n) return;
+    if (mde.cur < 0) {
+      // From the cursor (or the top of what's on screen) onwards.
+      const from = ta.selectionStart || 0, k = mde.list.findIndex((m) => m[0] >= from);
+      mde.cur = dir > 0 ? (k < 0 ? 0 : k) : ((k < 0 ? n : k) - 1 + n) % n;
+    } else mde.cur = (mde.cur + dir + n) % n;
+    paintMdMarks(); paintMdCount();
+    const mk = mdBack.querySelector('mark.cur');
+    if (mk) { ta.scrollTop = Math.max(0, mk.offsetTop - ta.clientHeight / 3); mdBack.scrollTop = ta.scrollTop; }
+    const [s, e] = mde.list[mde.cur];
+    try { ta.setSelectionRange(s, e); } catch {}
+  }
+  $('mdQ').addEventListener('input', () => { clearTimeout(mde.findT); mde.findT = setTimeout(() => runMdFind(false), 160); });
+  $('mdQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(mde.findT); if (!mde.list.length) runMdFind(false); mdGo(e.shiftKey ? -1 : 1); } });
+  $('mdR').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); mdReplace(); } });
+  $('mdNext').onclick = () => mdGo(1);
+  $('mdPrev').onclick = () => mdGo(-1);
+  for (const id of ['mdRegex', 'mdCase']) $(id).onclick = () => { const b = $(id); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); runMdFind(false); };
+  function mdSetText(text, msg) {
+    const prev = ta.value, top = ta.scrollTop;
+    ta.value = text; ta.scrollTop = top;
+    if (mde.armed) disarmMd();
+    runMdFind(false); mdStats(); if (mde.panel === 'fix') buildFixes();
+    if (msg) toast(msg, 'Undo', () => { if (openId !== 'md') return; ta.value = prev; ta.scrollTop = top; runMdFind(false); mdStats(); if (mde.panel === 'fix') buildFixes(); });
+  }
+  function mdReplace() {
+    if (mde.cur < 0) { mdGo(1); return; }
+    const at = mde.list[mde.cur], q = $('mdQ').value;
+    const rep = ED.replacement(ta.value, at, q, $('mdR').value, mdOpts());
+    ta.setRangeText(rep, at[0], at[1], 'end');
+    if (mde.armed) disarmMd();
+    // On to the next match after the one just replaced.
+    const k = mde.cur, list = ED.findAll(ta.value, q, mdOpts()).list, after = at[0] + rep.length;
+    mde.list = list; mde.cur = list.length ? Math.max(0, list.findIndex((m) => m[0] >= after)) : -1;
+    if (mde.cur < 0 && list.length) mde.cur = 0;
+    void k; paintMdMarks(); paintMdCount(); mdStats();
+    const mk = mdBack.querySelector('mark.cur');
+    if (mk) { ta.scrollTop = Math.max(0, mk.offsetTop - ta.clientHeight / 3); mdBack.scrollTop = ta.scrollTop; }
+  }
+  $('mdRep').onclick = mdReplace;
+  $('mdAll').onclick = () => {
+    const r = ED.replaceAll(ta.value, $('mdQ').value, $('mdR').value, mdOpts());
+    if (!r.count) { toast('Nothing to replace'); return; }
+    mdSetText(r.text, `Replaced ${r.count.toLocaleString()}`);
+  };
+
+  // Clean up: each fix shows how many places it would change and one example, and applies with Undo.
+  const vis = (s) => s.replace(/[ \t]+$/, (m) => '·'.repeat(m.length));
+  const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+  function fixSample(a, b) {
+    const A = a.split('\n'), B = b.split('\n');
+    if (A.length !== B.length) return '';
+    for (let k = 0; k < A.length; k++) if (A[k] !== B[k]) {
+      // Show the part of the line around the first difference.
+      let p = 0; while (p < A[k].length && A[k][p] === B[k][p]) p++;
+      const from = Math.max(0, p - 24);
+      return `<span class="was">${esc(cut((from ? '…' : '') + vis(A[k].slice(from)), 46))}</span><span class="now">${esc(cut((from ? '…' : '') + vis(B[k].slice(from)), 46)) || '(blank)'}</span>`;
+    }
+    return '';
+  }
+  function buildFixes() {
+    const v = ta.value;
+    $('mdFixList').innerHTML = ED.CLEANUPS.map((c) => {
+      const r = c.run(v), n = r.count;
+      return `<li><div class="fx"><b>${esc(c.label)}</b><small>${esc(c.note)}</small>${n ? `<div class="fxs">${fixSample(v, r.text)}</div>` : ''}</div>` +
+        `<button class="btn small" data-fix="${c.id}" ${n ? '' : 'disabled'}>${n ? 'Fix ' + n.toLocaleString() : 'None'}</button></li>`;
+    }).join('');
+    $('mdPresets').innerHTML = ED.PRESETS.map((p, k) => `<button data-preset="${k}"><span>${esc(p.label)}</span></button>`).join('');
+  }
+  $('mdFix').addEventListener('click', (e) => {
+    const f = e.target.closest('[data-fix]');
+    if (f) { const c = ED.CLEANUPS.find((x) => x.id === f.dataset.fix), r = c.run(ta.value); if (r.count) mdSetText(r.text, `${c.label}: ${r.count.toLocaleString()} fixed`); return; }
+    const p = e.target.closest('[data-preset]');
+    if (p) {
+      const pr = ED.PRESETS[+p.dataset.preset];
+      $('mdQ').value = pr.find; $('mdR').value = pr.repl;
+      $('mdRegex').setAttribute('aria-checked', !!pr.regex); $('mdCase').setAttribute('aria-checked', 'true');
+      mdPanel('find');
+    }
+  });
+
   /* ================= Sheets ================= */
   let openId = null;
   const builders = { aa: buildAa, toc: buildToc, pins: buildPins, lib: buildLib, search: () => runSearch() };
   function openSheet(id) {
     if (openId === id) return closeSheet();
+    // The text editor holds unsaved changes: ask first (two taps).
+    if (openId === 'md' && mdDirty()) { armMd(); return; }
+    if (id === 'toc' && openId !== 'md') tocEditing = false;
     if (openId) $('sheet-' + openId).classList.remove('open');
     openId = id;
     hideBar();
@@ -1315,8 +1695,11 @@
     if (id === 'search') { $('q').focus(); $('q').select(); }
     if (id === 'toc') requestAnimationFrame(() => { const c = $('tocBody').querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' }); });
   }
-  function closeSheet() {
+  // force: close the text editor even with unsaved changes (it has asked already).
+  function closeSheet(force) {
     if (!openId) return;
+    if (openId === 'md' && force !== true) return leaveMd(false);
+    tocEditing = false;
     $('sheet-' + openId).classList.remove('open');
     openId = null;
     document.body.classList.remove('sheet-open');
@@ -1326,9 +1709,10 @@
   }
   document.querySelectorAll('#pill button').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
   $('where').onclick = () => openSheet('toc');
-  $('scrim').addEventListener('click', closeSheet);
+  $('scrim').addEventListener('click', () => closeSheet());
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (bar.mode) { hideBar(); return; } if ($('sheet-lib').classList.contains('menu-open')) closeBookMenu(); else closeSheet(); }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && openId === 'md') { e.preventDefault(); mdPanel('find'); $('mdQ').focus(); $('mdQ').select(); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.book) { e.preventDefault(); openSheet('search'); return; }
     // Hardware keyboard (iPad): arrows, Page Up / Down and the space bar turn pages.
     if (openId || e.metaKey || e.ctrlKey || e.altKey || (e.target.matches && e.target.matches('input, textarea, select, button, a, [contenteditable]'))) return;
@@ -1404,6 +1788,18 @@
   const measureTop = () => html.style.setProperty('--top-h', top.offsetHeight + 'px');
   measureTop();
   if ('ResizeObserver' in window) new ResizeObserver(measureTop).observe(top);
+  // The on-screen keyboard's height over the app (0 when it's down), as --kb: sheets with text fields
+  // keep their content above it. iOS shrinks only the visual viewport when the keyboard shows.
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    const kb = () => {
+      const v = html.style.getPropertyValue('--app-h'), appH = /px$/.test(v) ? parseFloat(v) : innerHeight;
+      const k = innerHeight - vv.height > 80 ? Math.max(0, Math.round(appH - vv.offsetTop - vv.height)) : 0;
+      html.style.setProperty('--kb', k + 'px');
+      if (k && openId === 'toc') tocRowToTop();
+    };
+    vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb);
+  }
   // iOS can draw a standalone page shifted down (stale scroll) until the first touch: settle it.
   const settle = () => { window.scrollTo(0, 1); window.scrollTo(0, 0); };
   addEventListener('load', settle);

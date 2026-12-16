@@ -69,8 +69,26 @@
   <div class="sbody"><div id="aaBody"></div></div>
 </section>
 <section class="sheet tall" id="sheet-toc" aria-label="Contents">
-  <div class="shead"><div class="grab"><span></span></div><h2>Contents</h2></div>
+  <div class="shead"><div class="grab"><span></span></div>
+    <div class="annhead tochead"><h2>Contents</h2><button class="nbtn" id="tocEdit" aria-label="Edit headings">Edit</button></div></div>
   <div class="sbody"><div id="tocBody"></div></div>
+</section>
+<section class="sheet tall" id="sheet-md" aria-label="Edit text">
+  <div class="shead"><div class="grab"><span></span></div>
+    <div class="nhead"><button class="nbtn" id="mdCancel">Cancel</button><h2>Edit text</h2><button class="nbtn save" id="mdSave">Save</button></div>
+    <div class="mdtools"><button class="mdtab" id="mdTabFind" aria-pressed="false"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>Find</span></button><button class="mdtab" id="mdTabFix" aria-pressed="false"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l9-9M14 4.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1zM19 12.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg>Clean up</span></button><span class="mdstats" id="mdStats"></span></div>
+    <div class="mdpanel" id="mdFind" hidden>
+      <div class="mdrow"><input id="mdQ" type="search" placeholder="Find" aria-label="Find" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><span class="mdcount" id="mdCount" aria-live="polite"></span>
+        <button class="mdbtn" id="mdPrev" aria-label="Previous match"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button><button class="mdbtn" id="mdNext" aria-label="Next match"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      <div class="mdrow"><input id="mdR" type="text" placeholder="Replace with" aria-label="Replace with" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="mdbtn txt" id="mdRep">Replace</button><button class="mdbtn txt" id="mdAll">All</button></div>
+      <div class="mdrow opts"><button id="mdRegex" class="qopt" role="switch" aria-checked="false">Regex</button><button id="mdCase" class="qopt" role="switch" aria-checked="false">Match case</button></div>
+    </div>
+    <div class="mdpanel" id="mdFix" hidden>
+      <ul class="fixes" id="mdFixList"></ul>
+      <div class="fxh">Quick finds</div>
+      <div class="presets" id="mdPresets"></div>
+    </div></div>
+  <div class="sbody"><div class="mdwrap"><div class="mdback" id="mdBack" aria-hidden="true"></div><textarea id="mdText" aria-label="The book's Markdown" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" wrap="soft"></textarea></div></div>
 </section>
 <section class="sheet tall" id="sheet-search" aria-label="Search">
   <div class="shead"><div class="grab"><span></span></div>
@@ -131,6 +149,7 @@
 <script src="js/store.js?v=__BUILD__"></script>
 <script src="js/sample.js?v=__BUILD__"></script>
 <script src="js/marks.js?v=__BUILD__"></script>
+<script src="js/mdedit.js?v=__BUILD__"></script>
 <script src="js/app.js?v=__BUILD__"></script>
 </body>
 </html>
