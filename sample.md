@@ -38,6 +38,7 @@ Double-tap any clause to pin it,
 >> and find it again under the bookmark button.
 Open **Aa** to switch between Codeshape, Soft scan and Prose,
 > **THEREFORE** you can compare this shape against an ordinary paragraph at any time.
+> The same sheet sets the font, margins, rails, highlights and what a tap does.
 
 ## Expectations of a king
 

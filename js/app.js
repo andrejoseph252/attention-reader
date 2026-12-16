@@ -7,71 +7,241 @@
   const html = document.documentElement;
   // The page never scrolls (app shell); the reading column is its own scroller.
   const scroller = $('reader');
-  const WPM = 230;
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const X_ICON = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const CHEV = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 
   /* ================= Settings ================= */
-  const DEFAULTS = { theme: 'oled', mode: 'codeshape', font: 'serif', hl: 'full', fs: 18, lh: 1.6, indent: 16, gap: 1.1 };
-  const S = Object.assign({}, DEFAULTS, kv.get('cs:settings', {}));
+  // Everything the Aa sheet controls, saved in cs:settings. An older save is merged over these
+  // defaults, and any value that is out of range or no longer offered falls back to its default.
+  const DEFAULTS = {
+    theme: 'oled', mode: 'codeshape', font: 'serif', fs: 18, lh: 1.6, align: 'left',
+    accents: {}, tb: 100,
+    margin: 20, colw: 'medium', indent: 16, clgap: 0.12, gap: 1.1, rails: 'line', pn: true,
+    hl: 'full', hneg: true, hpiv: true, hmeta: true,
+    autohide: true, taps: 'bars', prog: 'chapter', wpm: 230, wake: false,
+  };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
   const THEME_BG = { oled: '#000000', slate: '#141518', sepia: '#F6F1E7', day: '#FFFFFF' };
-  const SEGS = [
-    ['mode', 'Reading mode', [['codeshape', 'Codeshape'], ['scan', 'Soft scan'], ['prose', 'Prose']]],
-    ['font', 'Font', [['sans', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']]],
-    ['hl', 'Highlights', [['full', 'Color'], ['subtle', 'Muted'], ['mono', 'Bold only']]],
-  ];
   const THEMES = [['oled', 'OLED', '#000', '#E5E5EA'], ['sepia', 'Sepia', '#F6F1E7', '#24211C'], ['day', 'Daylight', '#fff', '#1C1C1E'], ['slate', 'Slate', '#141518', '#B9BCC4']];
-  const SLIDERS = [
-    ['fs', 'Font size', 15, 24, 0.5, (v) => v + 'px'],
-    ['lh', 'Line height', 1.35, 1.85, 0.05, (v) => (+v).toFixed(2)],
-    ['indent', 'Clause indent', 10, 24, 1, (v) => v + 'px'],
-    ['gap', 'Thought-group spacing', 0.3, 2.4, 0.1, (v) => (+v).toFixed(1) + 'em'],
+  // Each skin's own accent, and the named swatch it matches (left out of the list for that skin).
+  const THEME_ACCENT = { oled: ['#F5B041', 'amber'], slate: ['#D9A441', 'amber'], sepia: ['#9A5B08', 'amber'], day: ['#0A66D8', 'blue'] };
+  const DARK = { oled: true, slate: true, sepia: false, day: false };
+  // Accent colours: a light tone for the dark skins and a deeper one for the light skins, so buttons
+  // and the progress line keep their contrast. Chosen per skin.
+  const ACCENTS = [['amber', 'Amber', '#F5B041', '#9A5B08'], ['blue', 'Blue', '#6AAEFF', '#0A66D8'], ['green', 'Green', '#4CCB98', '#1D7A4E'],
+    ['rose', 'Rose', '#FF8AA6', '#C2305A'], ['violet', 'Violet', '#B9A2FF', '#6B4BC8'], ['graphite', 'Graphite', '#C7C7CC', '#48484A']];
+  const COLW = { narrow: '34rem', medium: '40rem', wide: '52rem' };
+  const px = (v) => v + 'px', em = (d) => (v) => (+v).toFixed(d) + 'em';
+  const SECTIONS = [
+    ['text', 'Text', [
+      { k: 'mode', type: 'seg', label: 'Reading mode', opts: [['codeshape', 'Codeshape'], ['scan', 'Soft scan'], ['prose', 'Prose']] },
+      { k: 'font', type: 'seg', label: 'Font', opts: [['sans', 'Sans'], ['serif', 'Serif'], ['book', 'Book'], ['mono', 'Mono']] },
+      { k: 'fs', type: 'range', label: 'Font size', min: 14, max: 28, step: 0.5, fmt: px },
+      { k: 'lh', type: 'range', label: 'Line height', min: 1.3, max: 2, step: 0.05, fmt: (v) => (+v).toFixed(2) },
+      { k: 'align', type: 'seg', label: 'Alignment', opts: [['left', 'Left'], ['justify', 'Justified']], note: 'Justified text also hyphenates long words.' },
+    ]],
+    ['theme', 'Theme', [
+      { type: 'themes' },
+      { type: 'accent' },
+      { k: 'tb', type: 'range', label: 'Text contrast', min: 40, max: 100, step: 5, fmt: (v) => v + '%', note: 'Lower it to read in the dark without the text glaring.' },
+    ]],
+    ['layout', 'Layout', [
+      { k: 'margin', type: 'range', label: 'Margins', min: 8, max: 48, step: 2, fmt: px },
+      { k: 'colw', type: 'seg', label: 'Column width', opts: [['narrow', 'Narrow'], ['medium', 'Medium'], ['wide', 'Wide']], wide: true },
+      { k: 'indent', type: 'range', label: 'Clause indent', min: 8, max: 28, step: 1, fmt: px },
+      { k: 'clgap', type: 'range', label: 'Clause spacing', min: 0, max: 0.6, step: 0.02, fmt: em(2) },
+      { k: 'gap', type: 'range', label: 'Thought-group spacing', min: 0.3, max: 2.4, step: 0.1, fmt: em(1) },
+      { k: 'rails', type: 'seg', label: 'Guide rails', opts: [['line', 'Lines'], ['tint', 'By depth'], ['dotted', 'Dotted'], ['off', 'Off']], only: 'codeshape', note: 'Rails show in Codeshape mode.' },
+      { k: 'pn', type: 'switch', label: 'Paragraph numbers', note: 'The numbers a book gives its paragraphs.' },
+    ]],
+    ['hl', 'Highlights', [
+      { k: 'hl', type: 'seg', label: 'Style', opts: [['full', 'Color'], ['subtle', 'Muted'], ['mono', 'Bold only']] },
+      { k: 'hneg', type: 'switch', label: 'Negations', sample: ['neg', 'not, never, no, without'] },
+      { k: 'hpiv', type: 'switch', label: 'Pivots', sample: ['piv', 'but, because, if, however'] },
+      { k: 'hmeta', type: 'switch', label: 'Dates & citations', sample: ['date', '185 C.E. · (Mark 8:27)'] },
+    ]],
+    ['controls', 'Controls', [
+      { k: 'autohide', type: 'switch', label: 'Hide bars while reading', note: 'They slide away as you scroll down and come back when you scroll up.' },
+      { k: 'taps', type: 'seg', label: 'Tapping the page', opts: [['bars', 'Shows bars'], ['pages', 'Turns pages']], note: 'Turns pages: tap the left third to go back a screen, the right third to go on, the middle for the bars. Double-tap still pins.' },
+      { k: 'prog', type: 'seg', label: 'Progress shows', opts: [['chapter', 'Chapter'], ['book', 'Whole book']] },
+      { k: 'wpm', type: 'range', label: 'Reading speed', min: 120, max: 500, step: 10, fmt: (v) => v + ' wpm', note: 'Used for the minutes left.' },
+      { k: 'wake', type: 'switch', label: 'Keep screen on', needs: 'wakeLock', note: 'While a book is open. The screen may sleep again after 10 minutes without scrolling.' },
+    ]],
   ];
+  const CONTROLS = SECTIONS.flatMap((sec) => sec[2]).filter((c) => c.k);
+
+  function loadSettings() {
+    const saved = kv.get('cs:settings', {}) || {};
+    const out = clone(DEFAULTS);
+    for (const k of Object.keys(DEFAULTS)) {
+      const v = saved[k];
+      if (v == null || typeof v !== typeof DEFAULTS[k]) continue;
+      const c = CONTROLS.find((x) => x.k === k);
+      if (k === 'theme') { if (THEME_BG[v]) out.theme = v; continue; }
+      if (k === 'accents') { for (const sk of Object.keys(v)) if (THEME_BG[sk] && ACCENTS.some((a) => a[0] === v[sk])) out.accents[sk] = v[sk]; continue; }
+      if (c && c.type === 'seg' && !c.opts.some((o) => o[0] === v)) continue;
+      if (c && c.type === 'range') { if (Number.isFinite(v)) out[k] = Math.min(c.max, Math.max(c.min, v)); continue; }
+      out[k] = v;
+    }
+    return out;
+  }
+  const S = loadSettings();
+  const wpm = () => S.wpm || DEFAULTS.wpm;
+  const accentOf = (theme) => { const a = ACCENTS.find((x) => x[0] === S.accents[theme] && x[0] !== THEME_ACCENT[theme][1]); return a ? a[DARK[theme] ? 2 : 3] : null; };
 
   function applySettings(keepPlace) {
     const anchor = keepPlace && state.book ? topClause() : -1;
-    html.dataset.skin = S.theme; html.dataset.mode = S.mode; html.dataset.font = S.font; html.dataset.hl = S.hl;
-    html.style.setProperty('--fs', S.fs + 'px');
-    html.style.setProperty('--lh', S.lh);
-    html.style.setProperty('--indent', S.indent + 'px');
-    html.style.setProperty('--gap', S.gap + 'em');
+    const d = html.dataset, st = html.style;
+    d.skin = S.theme; d.mode = S.mode; d.font = S.font; d.hl = S.hl; d.align = S.align; d.rails = S.rails;
+    d.pn = S.pn ? 'on' : 'off'; d.hneg = S.hneg ? 'on' : 'off'; d.hpiv = S.hpiv ? 'on' : 'off'; d.hmeta = S.hmeta ? 'on' : 'off';
+    st.setProperty('--fs', S.fs + 'px');
+    st.setProperty('--lh', S.lh);
+    st.setProperty('--indent', S.indent + 'px');
+    st.setProperty('--gap', S.gap + 'em');
+    st.setProperty('--clgap', S.clgap + 'em');
+    st.setProperty('--margin', S.margin + 'px');
+    st.setProperty('--colw', COLW[S.colw]);
+    st.setProperty('--tb', S.tb + '%');
+    const acc = accentOf(S.theme);
+    if (acc) {
+      st.setProperty('--accent', acc);
+      st.setProperty('--pin', `color-mix(in srgb, ${acc} 11%, transparent)`);
+      st.setProperty('--pulse', `color-mix(in srgb, ${acc} 25%, transparent)`);
+    } else for (const v of ['--accent', '--pin', '--pulse']) st.removeProperty(v);
     document.querySelector('meta[name="theme-color"]').content = THEME_BG[S.theme];
     kv.set('cs:settings', S);
+    if (!S.autohide && state.chromeHidden) setChrome(true);
+    wakeSync();
     if (anchor >= 0) scrollToClause(anchor, { block: 'start', smooth: false });
+    updateHeader();
   }
 
-  function buildAa() {
-    let h = '';
-    for (const [key, label, opts] of SEGS) {
-      h += `<h3>${label}</h3><div class="seg" data-key="${key}">` + opts.map(([v, t]) => `<button data-v="${v}" class="${S[key] === v ? 'on' : ''}">${t}</button>`).join('') + '</div>';
-    }
-    h += '<h3>Theme</h3><div class="themes">' + THEMES.map(([v, t, bg, fg]) =>
-      `<button data-theme-v="${v}" class="${S.theme === v ? 'on' : ''}"><i style="background:${bg};color:${fg};border:.5px solid rgba(128,128,128,.35)">Aa</i>${t}</button>`).join('') + '</div>';
-    h += '<h3>Layout</h3>' + SLIDERS.map(([k, t, min, max, step, fmt]) =>
-      `<div class="slider"><label for="sl-${k}">${t}</label><output id="out-${k}">${fmt(S[k])}</output><input type="range" id="sl-${k}" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"></div>`).join('');
-    h += `<div class="legend"><div class="tg">${CS.inline('The text did NOT say so,')}<blockquote><p class="cl">${CS.inline('but IF you read it in 185 C.E. (Mark 8:27–33),')}</p><blockquote><p class="cl">${CS.inline('you would never miss the turn.')}</p></blockquote></blockquote></div></div>`;
-    h += '<div class="row" style="margin-top:14px"><button class="btn small" id="btnReset">Reset to defaults</button></div>';
-    $('aaBody').innerHTML = h;
+  /* ---- The Aa sheet: a live preview and section tabs in its head, the controls below ---- */
+  const PREVIEW = `<div class="tg"><p class="cl"><span class="pn">12</span>${CS.inline('The text did NOT say so,')}</p><blockquote><p class="cl">${CS.inline('but IF you read it in 185 C.E.,')}</p><blockquote><p class="cl">${CS.inline('you would never miss the turn.')}</p></blockquote></blockquote></div>`;
+  function segHTML(c) {
+    return `<div class="ctl${c.only ? ' only-' + c.only : ''}"><div class="clabel" id="lb-${c.k}">${c.label}</div>` +
+      `<div class="seg" role="radiogroup" aria-labelledby="lb-${c.k}" data-key="${c.k}">` +
+      c.opts.map(([v, t]) => `<button role="radio" aria-checked="${S[c.k] === v}" data-v="${v}" class="${S[c.k] === v ? 'on' : ''}">${t}</button>`).join('') +
+      `</div>${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
   }
+  function accentHTML() {
+    const cur = S.accents[S.theme] || '';
+    const sw = (id, name, color) => `<button role="radio" data-acc="${id}" aria-checked="${cur === id}" aria-label="${name}" title="${name}" class="${cur === id ? 'on' : ''}"><i style="background:${color}"></i></button>`;
+    const [own, ownId] = THEME_ACCENT[S.theme];
+    return sw('', 'Theme default', own) + ACCENTS.filter((a) => a[0] !== ownId).map(([id, name, dk, lt]) => sw(id, name, DARK[S.theme] ? dk : lt)).join('');
+  }
+  function ctlHTML(c) {
+    if (c.wide && innerWidth < 640) return '';
+    if (c.type === 'seg') return segHTML(c);
+    if (c.type === 'range') {
+      return `<div class="ctl slider"><label for="sl-${c.k}">${c.label}</label><output id="out-${c.k}" for="sl-${c.k}">${c.fmt(S[c.k])}</output>` +
+        `<input type="range" id="sl-${c.k}" data-k="${c.k}" min="${c.min}" max="${c.max}" step="${c.step}" value="${S[c.k]}">${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
+    }
+    if (c.type === 'switch') {
+      const off = c.needs && !(c.needs in navigator);
+      const sub = off ? 'Not available in this browser.' : c.sample ? `<span class="${c.sample[0]}">${c.sample[1]}</span>` : c.note || '';
+      return `<button class="ctl swrow" role="switch" data-sw="${c.k}" aria-checked="${!off && !!S[c.k]}"${off ? ' disabled' : ''}>` +
+        `<span class="swl">${c.label}${sub ? `<small>${sub}</small>` : ''}</span><i class="sw" aria-hidden="true"></i></button>`;
+    }
+    if (c.type === 'themes') {
+      return '<div class="ctl"><div class="clabel" id="lb-theme">Theme</div><div class="themes" role="radiogroup" aria-labelledby="lb-theme">' + THEMES.map(([v, t, bg, fg]) =>
+        `<button role="radio" aria-checked="${S.theme === v}" data-theme-v="${v}" class="${S.theme === v ? 'on' : ''}"><i style="background:${bg};color:${fg}">Aa</i>${t}</button>`).join('') + '</div></div>';
+    }
+    if (c.type === 'accent') return `<div class="ctl"><div class="clabel" id="lb-acc">Accent</div><div class="accents" id="accRow" role="radiogroup" aria-labelledby="lb-acc">${accentHTML()}</div></div>`;
+    return '';
+  }
+  function buildAa() {
+    $('aaPrev').innerHTML = PREVIEW;
+    $('aaNav').innerHTML = SECTIONS.map(([id, title], k) => `<button data-go-sec="${id}"${k === 0 ? ' aria-current="true"' : ''}>${title}</button>`).join('');
+    $('aaBody').innerHTML = SECTIONS.map(([id, title, ctls]) => `<section class="aasec" data-sec="${id}" aria-labelledby="sec-${id}"><h3 id="sec-${id}">${title}</h3>` +
+      (id === 'hl' ? '<p class="cnote only-prose">Prose mode shows the text plain, without highlights.</p>' : '') +
+      ctls.map(ctlHTML).join('') + '</section>').join('') +
+      '<div class="aafoot"><button class="btn" id="btnReset">Reset to defaults</button></div>';
+  }
+  const aaScroll = document.querySelector('#sheet-aa .sbody');
+  let spyHold = 0;
+  function markSec(id) { $('aaNav').querySelectorAll('button').forEach((b) => { if (b.dataset.goSec === id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); }
+  aaScroll.addEventListener('scroll', () => {
+    if (Date.now() < spyHold) return;
+    const secs = Array.from($('aaBody').querySelectorAll('.aasec')); if (!secs.length) return;
+    const top = aaScroll.getBoundingClientRect().top;
+    let cur = secs[0];
+    for (const sec of secs) if (sec.getBoundingClientRect().top - top <= 40) cur = sec;
+    if (aaScroll.scrollTop + aaScroll.clientHeight >= aaScroll.scrollHeight - 4) cur = secs[secs.length - 1];
+    markSec(cur.dataset.sec);
+  }, { passive: true });
+  $('aaNav').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go-sec]'); if (!b) return;
+    const sec = $('aaBody').querySelector(`[data-sec="${b.dataset.goSec}"]`); if (!sec) return;
+    spyHold = Date.now() + 800; markSec(b.dataset.goSec);
+    aaScroll.scrollTo({ top: aaScroll.scrollTop + sec.getBoundingClientRect().top - aaScroll.getBoundingClientRect().top - 2, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  });
+  const replaceS = (o) => { for (const k of Object.keys(DEFAULTS)) S[k] = clone(o[k]); };
   $('aaBody').addEventListener('click', (e) => {
     const seg = e.target.closest('.seg button');
-    if (seg) { const key = seg.parentElement.dataset.key; S[key] = seg.dataset.v; seg.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === seg)); applySettings(true); return; }
+    if (seg) {
+      const key = seg.parentElement.dataset.key; S[key] = seg.dataset.v;
+      seg.parentElement.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === seg); b.setAttribute('aria-checked', b === seg); });
+      applySettings(true); return;
+    }
     const th = e.target.closest('[data-theme-v]');
-    if (th) { S.theme = th.dataset.themeV; document.querySelectorAll('[data-theme-v]').forEach((b) => b.classList.toggle('on', b === th)); applySettings(false); return; }
-    if (e.target.id === 'btnReset') { Object.assign(S, DEFAULTS); applySettings(true); buildAa(); }
+    if (th) {
+      S.theme = th.dataset.themeV;
+      document.querySelectorAll('[data-theme-v]').forEach((b) => { b.classList.toggle('on', b === th); b.setAttribute('aria-checked', b === th); });
+      $('accRow').innerHTML = accentHTML();
+      applySettings(false); return;
+    }
+    const ac = e.target.closest('[data-acc]');
+    if (ac) {
+      if (ac.dataset.acc) S.accents[S.theme] = ac.dataset.acc; else delete S.accents[S.theme];
+      $('accRow').innerHTML = accentHTML();
+      applySettings(false); return;
+    }
+    const sw = e.target.closest('[data-sw]');
+    if (sw && !sw.disabled) {
+      const k = sw.dataset.sw; S[k] = !S[k]; sw.setAttribute('aria-checked', S[k]);
+      applySettings(true); return;
+    }
+    if (e.target.closest('#btnReset')) {
+      const before = clone(S);
+      replaceS(DEFAULTS); applySettings(true); buildAa(); aaScroll.scrollTop = 0;
+      toast('Settings reset to defaults', 'Undo', () => { replaceS(before); applySettings(true); if (openId === 'aa') buildAa(); });
+    }
   });
   $('aaBody').addEventListener('input', (e) => {
     const k = e.target.dataset.k; if (!k) return;
     S[k] = +e.target.value;
-    $('out-' + k).textContent = SLIDERS.find((s) => s[0] === k)[5](S[k]);
-    applySettings(true);
+    $('out-' + k).textContent = CONTROLS.find((c) => c.k === k).fmt(S[k]);
+    applySettings(k !== 'wpm');
+    if (k === 'wpm') refreshBookHead();
   });
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- Keep the screen on (Wake Lock API, where the browser has it) ----
+     Held while a book is open and the page is visible; let go after 10 minutes without scrolling or
+     tapping, so a phone put down on the bed still sleeps. Taken again on the next scroll or tap. */
+  let wakeLock = null, wakeBusy = false, wakeIdle = null;
+  const WAKE_IDLE_MS = 10 * 60 * 1000;
+  function wakeRelease() { clearTimeout(wakeIdle); const w = wakeLock; wakeLock = null; if (w) w.release().catch(() => {}); }
+  function wakePoke() {
+    if (!S.wake || !('wakeLock' in navigator) || document.hidden || !state.book) return;
+    clearTimeout(wakeIdle); wakeIdle = setTimeout(wakeRelease, WAKE_IDLE_MS);
+    if (wakeLock || wakeBusy) return;
+    wakeBusy = true;
+    navigator.wakeLock.request('screen').then((w) => {
+      wakeBusy = false;
+      if (!S.wake || document.hidden) { w.release().catch(() => {}); return; }
+      wakeLock = w; w.addEventListener('release', () => { if (wakeLock === w) wakeLock = null; });
+    }).catch(() => { wakeBusy = false; });
+  }
+  function wakeSync() { if (S.wake) wakePoke(); else wakeRelease(); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wakePoke(); });
 
   /* ================= State ================= */
   const state = {
     book: null, rec: null, clauses: [], headings: [], chapters: [], searchIndex: null,
-    pins: [], chromeHidden: false, progScrollUntil: 0, returnTo: null,
+    pins: [], chromeHidden: false, progScrollUntil: 0, returnTo: null, wordsBefore: [], totalWords: 0,
   };
 
   /* ================= Rendering ================= */
@@ -86,9 +256,19 @@
     return out + '</div>';
   }
 
-  function renderBook(book) {
+  // Minutes as "25 min" or "3 h 10 min".
+  function fmtMin(m) {
+    m = Math.max(1, Math.round(m));
+    if (m < 60) return m + ' min';
+    const h = Math.floor(m / 60), r = m % 60;
+    return r ? `${h} h ${r} min` : `${h} h`;
+  }
+  function bookHeadHTML(book) {
     const n = book.chapters.length;
-    let h = `<header class="book-head"><h1 class="t">${esc(book.title)}</h1>${book.author || book.part ? `<div class="m">${[book.author, book.part].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}<div class="m">${[`${n} chapter${n === 1 ? '' : 's'}`, `~${Math.max(1, Math.round(book.words / WPM))} min read`].map((x) => `<span>${x}</span>`).join('')}</div></header>`;
+    return `<header class="book-head"><h1 class="t">${esc(book.title)}</h1>${book.author || book.part ? `<div class="m">${[book.author, book.part].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}<div class="m">${[`${n} chapter${n === 1 ? '' : 's'}`, `~${fmtMin(book.words / wpm())} read`].map((x) => `<span>${x}</span>`).join('')}</div></header>`;
+  }
+  function renderBook(book) {
+    let h = bookHeadHTML(book);
     book.chapters.forEach((ch, k) => {
       h += `<section class="chapter" id="ch-${k}" data-ch="${k}" data-words="${ch.words}">`;
       const kick = ch.pre && ch.pre.length ? ch.pre.map(esc).join(' · ') : `Chapter ${k + 1}`;
@@ -124,8 +304,8 @@
   }
   function refreshBookHead() {
     const head = document.querySelector('#book .book-head'); if (!head || !state.book) return;
-    const tmp = document.createElement('div'); tmp.innerHTML = renderBook(state.book);
-    head.replaceWith(tmp.querySelector('.book-head'));
+    const tmp = document.createElement('div'); tmp.innerHTML = bookHeadHTML(state.book);
+    head.replaceWith(tmp.firstElementChild);
     document.title = state.book.title + ' · Codeshape';
     lastHead = ''; updateHeader();
   }
@@ -140,6 +320,8 @@
     state.clauses = Array.from(document.querySelectorAll('#book .cl'));
     state.headings = Array.from(document.querySelectorAll('#book .chapter h1, #book .chapter h2, #book .chapter h3'));
     state.chapters = Array.from(document.querySelectorAll('#book .chapter'));
+    // Words before each chapter, for whole-book progress.
+    let acc = 0; state.wordsBefore = book.chapters.map((c) => { const b = acc; acc += c.words || 0; return b; }); state.totalWords = acc;
     state.pins = kv.get('cs:pins:' + rec.id, []);
     for (const p of state.pins) if (state.clauses[p.i]) state.clauses[p.i].classList.add('pinned');
     kv.set('cs:last', rec.id); kv.set('cs:opened:' + rec.id, Date.now());
@@ -155,6 +337,7 @@
       if (pos && !pos.top && state.clauses[pos.i]) scrollToClause(pos.i, { block: 'start', smooth: false });
       else scroller.scrollTop = 0;
       updateHeader();
+      wakePoke();
     }));
   }
 
@@ -228,10 +411,13 @@
     }
     const r = chEl.getBoundingClientRect();
     const span = Math.max(1, r.height - (scroller.clientHeight - line));
-    const p = Math.min(1, Math.max(0, (line - r.top) / span));
-    const left = Math.ceil(ch.words * (1 - p) / WPM);
+    const pc = Math.min(1, Math.max(0, (line - r.top) / span));
+    // Progress through the chapter, or through the whole book (by words).
+    const whole = S.prog === 'book' && state.totalWords > 0;
+    const p = whole ? Math.min(1, (state.wordsBefore[ci] + ch.words * pc) / state.totalWords) : pc;
+    const leftWords = whole ? state.totalWords * (1 - p) : ch.words * (1 - pc);
     $('top').style.setProperty('--p', p.toFixed(3));
-    $('hProg').innerHTML = p >= 0.995 ? '<b>Done</b><br>chapter' : `<b>${Math.round(p * 100)}%</b><br>~${left} min left`;
+    $('hProg').innerHTML = p >= 0.995 ? `<b>Done</b><br>${whole ? 'book' : 'chapter'}` : `<b>${Math.round(p * 100)}%</b><br>~${fmtMin(leftWords / wpm())} left`;
   }
 
   // At the very top, remember "top" rather than the first clause (which may sit below the book title).
@@ -256,7 +442,7 @@
   function onScroll() {
     ticking = false;
     const y = scroller.scrollTop, dy = y - lastY;
-    if (!document.body.classList.contains('sheet-open') && Date.now() > state.progScrollUntil) {
+    if (S.autohide && !document.body.classList.contains('sheet-open') && Date.now() > state.progScrollUntil) {
       if (dy > 6 && y > 80) setChrome(false);
       else if (dy < -6) setChrome(true);
     }
@@ -264,6 +450,7 @@
     lastY = y;
     updateHeader();
     savePosSoon();
+    wakePoke();
   }
   scroller.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
   addEventListener('resize', () => updateHeader());
@@ -305,8 +492,28 @@
     if (sel && String(sel).length > 1) return; // user is selecting text
     lastTap = { t: now, x: e.clientX, y: e.clientY, cl: p.cl };
     clearTimeout(tapTimer);
-    tapTimer = setTimeout(() => setChrome(state.chromeHidden), 280);
+    // Wait out a possible double-tap on a clause (pin). A side tap away from any clause turns the
+    // page at once, so quick taps there turn several pages.
+    const zone = tapZone(e.clientX);
+    tapTimer = setTimeout(() => (zone ? turnPage(zone) : setChrome(state.chromeHidden)), zone && !p.cl ? 0 : 280);
   });
+  reader.addEventListener('pointerdown', () => wakePoke(), { passive: true });
+  // "Turns pages": left third back, right third forward, middle shows / hides the bars.
+  function tapZone(x) {
+    if (S.taps !== 'pages') return 0;
+    const f = x / Math.max(1, innerWidth);
+    return f < 0.3 ? -1 : f > 0.7 ? 1 : 0;
+  }
+  // Scroll by a screen, keeping a line and a half of overlap so the eye can find its place.
+  // The bars hide first, so the page is measured without them.
+  function turnPage(dir) {
+    if (!state.book) return;
+    setChrome(false);
+    const lineH = S.fs * S.lh;
+    const step = Math.max(120, scroller.clientHeight - $('sbar').offsetHeight - lineH * 2.5);
+    state.progScrollUntil = Date.now() + 700;
+    scroller.scrollBy({ top: dir * step, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }
   reader.addEventListener('dblclick', (e) => { if (e.target.closest('.cl')) e.preventDefault(); });
   reader.addEventListener('contextmenu', (e) => { if (e.target.closest('.cl') && press) e.preventDefault(); });
 
@@ -546,8 +753,8 @@
   }
   function progressLine(b, p) {
     if (p >= 0.98) return 'Finished';
-    const mins = Math.max(1, Math.round(b.words * (1 - p) / WPM));
-    return p > 0 ? `${Math.round(p * 100)}% · ${mins} min left` : `New · ${mins} min`;
+    const mins = fmtMin(b.words * (1 - p) / wpm());
+    return p > 0 ? `${Math.round(p * 100)}% · ${mins} left` : `New · ${mins}`;
   }
 
   /* ---- Library sheet ---- */
@@ -572,7 +779,7 @@
       libBooks = all;
       const cur = state.rec && all.find((b) => b.id === state.rec.id);
       const n = all.length;
-      $('libSub').textContent = n ? `${n} book${n === 1 ? '' : 's'} · ${Math.round(all.reduce((a, b) => a + (b.words || 0), 0) / WPM / 60 * 10) / 10 || '<0.1'} h of reading` : 'No books yet';
+      $('libSub').textContent = n ? `${n} book${n === 1 ? '' : 's'} · ${Math.round(all.reduce((a, b) => a + (b.words || 0), 0) / wpm() / 60 * 10) / 10 || '<0.1'} h of reading` : 'No books yet';
 
       if (cur) {
         const p = progressOf(cur);
@@ -728,6 +935,7 @@
     builders[id] && builders[id]();
     setChrome(true);
     document.body.classList.add('sheet-open');
+    document.body.dataset.sheet = id;
     $('sheet-' + id).classList.add('open');
     document.querySelectorAll('#pill button').forEach((b) => { b.classList.toggle('on', b.dataset.sheet === id); b.setAttribute('aria-expanded', b.dataset.sheet === id); });
     if (id === 'search') { $('q').focus(); $('q').select(); }
@@ -738,6 +946,7 @@
     $('sheet-' + openId).classList.remove('open');
     openId = null;
     document.body.classList.remove('sheet-open');
+    delete document.body.dataset.sheet;
     document.querySelectorAll('#pill button').forEach((b) => { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); });
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
@@ -746,7 +955,12 @@
   $('scrim').addEventListener('click', closeSheet);
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if ($('sheet-lib').classList.contains('menu-open')) closeBookMenu(); else closeSheet(); }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.book) { e.preventDefault(); openSheet('search'); }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.book) { e.preventDefault(); openSheet('search'); return; }
+    // Hardware keyboard (iPad): arrows, Page Up / Down and the space bar turn pages.
+    if (openId || e.metaKey || e.ctrlKey || e.altKey || (e.target.matches && e.target.matches('input, textarea, select, button, a, [contenteditable]'))) return;
+    const k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) { e.preventDefault(); turnPage(1); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || (k === ' ' && e.shiftKey)) { e.preventDefault(); turnPage(-1); }
   });
   // Drag a sheet (OnTrack pattern). Undecided until the finger moves 6px: a horizontal move is left to
   // the browser; a vertical one drags the sheet when it starts on the head, or when it pulls down

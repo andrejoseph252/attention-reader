@@ -32,9 +32,16 @@ Bold, italics, links and code work as usual. See `sample.md`, which also loads o
 
 ## Using it
 
-- **Bottom bar:** Library, `Aa` (mode, font, highlights, theme, sliders), Contents, Search, Saved context. Tapping the header (chapter, section and progress) also opens Contents.
+- **Bottom bar:** Library, `Aa` (reading settings), Contents, Search, Saved context. Tapping the header (chapter, section and progress) also opens Contents.
 - **Library** (books button, left of the bottom bar): add several `.md` files at once, or paste Markdown. Books are kept on the device in IndexedDB and work offline. You can also drag files onto the page on a desktop or iPad.
-- **Gestures:** tap the page to show or hide the controls; they also hide when you scroll down and come back when you scroll up. Double-tap or press and hold a clause to pin it.
+- **Reading settings (`Aa`):** a live preview, and sections you can jump between:
+  - *Text:* reading mode (Codeshape, Soft scan, Prose), font, size, line height, left or justified (with hyphenation).
+  - *Theme:* OLED, Sepia, Daylight, Slate; an accent colour per theme; text contrast, to dim the text for reading in the dark.
+  - *Layout:* margins, column width (wide screens), clause indent, clause and thought-group spacing, guide rails (lines, coloured by depth, dotted or off), paragraph numbers.
+  - *Highlights:* style (color, muted, bold only), and negations, pivots, dates & citations each on or off.
+  - *Controls:* hide the bars while reading, what a tap on the page does (show the bars, or turn pages: left third back, right third forward), progress for the chapter or the whole book, reading speed for the minutes left, keep the screen on (where the browser supports it).
+  - *Reset to defaults*, with Undo. Everything is saved on the device.
+- **Gestures:** tap the page to show or hide the controls; they also hide when you scroll down and come back when you scroll up. Double-tap or press and hold a clause to pin it. With a keyboard, the arrow keys, Page Up / Down and the space bar turn pages.
 - **Search** tolerates typos. Tapping a result pulses that clause, and a toast offers *Return to previous spot*.
 - **Memory:** your position, settings and pins are saved per book.
 
