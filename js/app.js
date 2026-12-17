@@ -296,6 +296,8 @@
         else if (b.type === 'h') h += `<h${b.level} id="${b.id}" data-ch="${k}">${b.html}</h${b.level}>`;
         else if (b.type === 'hr') h += '<hr>';
         else if (b.type === 'code') h += `<pre>${esc(b.text)}</pre>`;
+        else if (b.type === 'inset') h += '<div class="inset">';
+        else if (b.type === 'insetEnd') h += '</div>';
       }
       const prev = book.chapters[k - 1], next = book.chapters[k + 1];
       h += `<nav class="chapnav"><button class="prev" data-go="${k - 1}" ${prev ? '' : 'disabled'}><small>‹ Previous</small><span>${prev ? esc(prev.title) : ''}</span></button>` +
@@ -330,8 +332,28 @@
   let headObserver = null;
   // edit: { oldTexts } when the open book's own text was just edited: its annotations are found again
   // by their text before they are painted (see reanchor), and edit.lost counts those that weren't.
+  // Bump when the parser starts reading the same text as different clauses (v2: prose in ``` fences).
+  const PARSER_V = 2;
+  // A book first opened since such a change: work out its clause texts under the old reading, so its
+  // pins, highlights and notes can be found again exactly as after an edit (see reanchor).
+  function parserUpgrade(rec) {
+    if (rec.parserV === PARSER_V) return null;
+    let edit = null;
+    if (/^\s*(```|~~~)/m.test(rec.md || '')) {
+      try {
+        const old = CS.parse(rec.md, rec.filename, { proseFences: false });
+        const tmp = document.createElement('div'); tmp.innerHTML = renderBook(old);
+        const oldTexts = Array.from(tmp.querySelectorAll('.cl')).map(M.clauseText);
+        if (oldTexts.length !== CS.parse(rec.md, rec.filename).clauses) edit = { oldTexts, quiet: true };
+      } catch (e) { console.warn(e); }
+    }
+    rec.parserV = PARSER_V;
+    CS.books.get(rec.id).then((b) => { if (b) { b.parserV = PARSER_V; return CS.books.put(b); } }).catch(() => {});
+    return edit;
+  }
   function openBook(rec, edit) {
     if (!rec) return showEmpty();
+    if (!edit) edit = parserUpgrade(rec) || undefined;
     const book = CS.parse(rec.md, rec.filename);
     applyNames(book, rec);
     state.book = book; state.rec = rec; state.searchIndex = null; state.returnTo = null;
@@ -350,6 +372,7 @@
     state.anns = loadAnns(rec.id);
     if (M.paint(state.clauses, state.anns, null, ctx)) saveAnns();
     if (edit) edit.lost = state.anns.filter((a) => a.orphan).length + state.pins.filter((p) => p.orphan).length;
+    if (edit && edit.quiet && edit.lost) setTimeout(() => toast(`${edit.lost} annotation${edit.lost === 1 ? '' : 's'} could not be found after an update`), 400);
     kv.set('cs:last', rec.id); kv.set('cs:opened:' + rec.id, Date.now());
     document.title = book.title + ' · Codeshape';
 
@@ -998,7 +1021,7 @@
   $('results').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) jumpWithReturn(+li.dataset.i); });
 
   /* ================= Library ================= */
-  const META_V = 2; // bump when the parser changes what a book's title / counts come out as
+  const META_V = 3; // bump when the parser changes what a book's title / counts come out as
   function metaOf(md, filename) {
     const b = CS.parse(md, filename);
     return { title: b.title, author: b.author, part: b.part, words: b.words, chapters: b.chapters.length, clauses: b.clauses, metaV: META_V };

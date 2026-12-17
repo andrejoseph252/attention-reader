@@ -78,3 +78,19 @@ test('stacked H1s, escaped paragraph numbers, author-bold keywords, filename tit
   assert.equal(g1.clauses[2].text, 'Or not at all *really*.');
   assert.equal(g2.clauses[0].num, '2');
 });
+
+test('a ``` fence holding prose is read as clauses in an inset; code stays code', () => {
+  const md = '# One\nBefore.\n\n```\nTHE DEMON leaned back in his chair,\n> then swung away from the five guests to the window.\n\n“_Well, well, the best of all the game, hey?”_\n```\n\nAfter.\n\n```js\nconst a = 1;\n```\n\n```\nnpm install\nnpm test\n```\n\n```text\n# not a heading here, just words in the excerpt\n```';
+  const b = parse(md, 'A_Short_Stay_in_Hell_(Codeshape_Markdown).md');
+  assert.equal(b.title, 'A Short Stay in Hell');
+  assert.equal(b.chapters.length, 1);
+  const types = b.chapters[0].blocks.map((x) => x.type);
+  assert.deepEqual(types, ['group', 'inset', 'group', 'group', 'insetEnd', 'group', 'code', 'code', 'inset', 'group', 'insetEnd']);
+  const g = b.chapters[0].blocks[2];
+  assert.equal(g.clauses[1].depth, 1);
+  assert.match(b.chapters[0].blocks[3].clauses[0].html, /<em>Well, well/);
+  assert.equal(b.chapters[0].blocks[9].clauses[0].text, '# not a heading here, just words in the excerpt');
+  // The old reading (for moving annotations of books added before) is still available.
+  const old = parse(md, 'x.md', { proseFences: false });
+  assert.equal(old.chapters[0].blocks.filter((x) => x.type === 'code').length, 4);
+});

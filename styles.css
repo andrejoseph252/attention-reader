@@ -735,3 +735,14 @@ body.dragging #dropzone { display: grid; }
 .mdback { color: transparent; pointer-events: none; }
 .mdback mark { color: transparent; background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 2px; }
 .mdback mark.cur { background: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 1.5px var(--accent); }
+
+/* A passage the author set apart in a ``` fence (a letter, an excerpt, a scene): read as Codeshape
+   clauses on a soft card, in the reading font. Real code stays in <pre>. */
+.inset {
+  margin: var(--gap) 0; padding: 16px 16px 2px 18px; border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 70%, var(--bg));
+  border: .5px solid var(--line);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.inset .tg:last-child { margin-bottom: 14px; }
+[data-mode="prose"] .inset { padding-bottom: 2px; }

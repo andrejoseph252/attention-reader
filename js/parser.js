@@ -85,29 +85,59 @@
   const slug = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
   const countWords = (t) => (t.match(/\S+/g) || []).length;
 
-  function parse(md, filename) {
+  // A fenced block with no language (or a prose one) holding prose, not code: the author set a passage
+  // apart (a letter, an excerpt, a scene) and wrote it in Codeshape. It is read as clauses in an inset.
+  const PROSE_LANGS = /^(|text|txt|md|markdown|codeshape|prose|quote|excerpt)$/i;
+  const CODEISH = /[;{}]\s*$|=>|^\s*(def|function|const|let|var|import|export|class|return|public|private|#include)\b|^\s*(if|for|while)\s*\(|<\/?[a-z][\w-]*[^>]*>|^\s*[\w.]+\s*=\s*\S|^\s*(\$|>>>)\s/i;
+  function isProseFence(lines, lang) {
+    if (!PROSE_LANGS.test(lang || '')) return false;
+    const text = lines.filter((l) => l.trim());
+    if (!text.length) return false;
+    const code = text.filter((l) => CODEISH.test(l.replace(/^\s*(>\s?)+/, ''))).length;
+    const wordy = text.filter((l) => (l.match(/[A-Za-z’']{2,}/g) || []).length >= 4).length;
+    return code / text.length < 0.15 && wordy / text.length >= 0.5;
+  }
+
+  function parse(md, filename, opts) {
+    const proseFences = !(opts && opts.proseFences === false);
     md = String(md).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
     const { meta, body } = frontmatter(md);
     const blocks = [];
-    let group = null, fence = null, n = 0;
+    let group = null, fence = null, fenceLang = '', n = 0, inInset = false;
     const endGroup = () => { if (group) blocks.push(group); group = null; };
+    const closeFence = () => {
+      if (proseFences && isProseFence(fence, fenceLang)) {
+        blocks.push({ type: 'inset' }); inInset = true;
+        for (const l of fence) handle(l);
+        endGroup(); blocks.push({ type: 'insetEnd' }); inInset = false;
+      } else blocks.push({ type: 'code', text: fence.join('\n') });
+      fence = null;
+    };
 
     for (const raw of body.split('\n')) {
       if (fence) {
-        if (/^\s*(```|~~~)/.test(raw)) { blocks.push({ type: 'code', text: fence.join('\n') }); fence = null; } else fence.push(raw);
+        if (/^\s*(```|~~~)/.test(raw)) closeFence(); else fence.push(raw);
         continue;
       }
-      if (/^\s*(```|~~~)/.test(raw)) { endGroup(); fence = []; continue; }
-      const line = raw.replace(/\s+$/, '');
-      if (!line.trim()) { endGroup(); continue; }
+      const fo = raw.match(/^\s*(?:```|~~~)\s*([\w+-]*)/);
+      if (fo) { endGroup(); fence = []; fenceLang = fo[1] || ''; continue; }
+      handle(raw);
+    }
+    if (fence) closeFence();
+    endGroup();
 
-      const h = line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
-      if (h) { endGroup(); blocks.push({ type: 'h', level: h[1].length, text: plain(h[2]), html: inline(h[2]) }); continue; }
-      if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { endGroup(); blocks.push({ type: 'hr' }); continue; }
+    function handle(raw) {
+      const line = raw.replace(/\s+$/, '');
+      if (!line.trim()) { endGroup(); return; }
+
+      // Inside an inset a "#" line stays a line of text (chapters never start inside one).
+      const h = !inInset && line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+      if (h) { endGroup(); blocks.push({ type: 'h', level: h[1].length, text: plain(h[2]), html: inline(h[2]) }); return; }
+      if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { endGroup(); blocks.push({ type: 'hr' }); return; }
 
       let rest = line, depth = 0, m;
       while ((m = rest.match(/^\s{0,3}>\s?/))) { depth++; rest = rest.slice(m[0].length); }
-      if (!rest.trim()) continue; // a bare ">" line keeps the thought group going
+      if (!rest.trim()) return; // a bare ">" line keeps the thought group going
 
       let kind = '', num = '';
       // "12\. Text": an escaped number is a paragraph / section number (as in classic texts), not a list.
@@ -119,12 +149,10 @@
       if (!group) group = { type: 'group', clauses: [] };
       group.clauses.push({ i: n++, depth, kind, html: (num ? `<span class="pn">${num}</span>` : '') + inline(rest), text: plain(rest), num });
     }
-    if (fence) blocks.push({ type: 'code', text: fence.join('\n') });
-    endGroup();
 
     const firstH1 = blocks.find((b) => b.type === 'h' && b.level === 1);
     // "Confessions_Book_1__Codeshape_.md" -> "Confessions Book 1"
-    const fromFile = filename ? filename.replace(/\.(md|markdown|txt)$/i, '').replace(/[_]+/g, ' ').replace(/[\s(\[-]*codeshape[\s)\]]*$/i, '').replace(/\s+/g, ' ').trim() : '';
+    const fromFile = filename ? filename.replace(/\.(md|markdown|txt)$/i, '').replace(/[_]+/g, ' ').replace(/[\s(\[-]*codeshape(?:[\s_-]*(?:markdown|md|format))?[\s)\]]*$/i, '').replace(/\s+/g, ' ').trim() : '';
     const title = meta.title || fromFile || (firstH1 && firstH1.text) || 'Untitled';
 
     // Chapters split on H1; anything before the first H1 becomes an opening chapter named after the book.
