@@ -16,7 +16,7 @@
 
   // Everything in the book that can be hidden, with the number of the first clause at or after it:
   // an element is shown once reading reaches that clause.
-  const SEL = '.book-head, .chapter > h1, h2, h3, h4, h5, h6, hr, pre, .chapnav, .tg, blockquote, .inset, .cl';
+  const SEL = '.book-head, .chapter > h1, .chrule, h2, h3, h4, h5, h6, hr, pre, .chapnav, .tg, blockquote, .inset, .cl';
   let items = [], cur = -1, words = [], wpos = 0, timer = null, playing = false, active = false;
   let follow = false, raf = 0, curEl = null;
 
@@ -92,13 +92,15 @@
     return ms;
   }
 
+  let lastW = null;
   function startClause(i) {
-    unsplit(curEl);
+    lastW = null; unsplit(curEl);
     cur = i; curEl = A.state.clauses[i];
     if (!curEl) { finish(); return false; }
     showUpTo(i);
     curEl.classList.add('fl-cur');
     words = split(curEl); wpos = 0;
+    if (playing) headUpdate();
     return true;
   }
   function step() {
@@ -110,11 +112,14 @@
     }
     const chunk = words.slice(wpos, wpos + chunkSize());
     wpos += chunk.length;
+    // A thin caret after the newest word shows where the reading has got to.
+    if (lastW) lastW.classList.remove('last');
+    lastW = chunk[chunk.length - 1]; if (lastW) lastW.classList.add('last');
     chunk.forEach((w, k) => { w.style.animationDelay = (k * 40) + 'ms'; w.classList.add('in'); });
     const done = wpos >= words.length;
     follow = true; kick();
     timer = setTimeout(() => {
-      if (done) { unsplit(curEl); curEl.classList.add('fl-read'); }
+      if (done) { lastW = null; unsplit(curEl); curEl.classList.add('fl-read'); }
       step();
     }, delayFor(chunk, done, curEl));
   }
@@ -151,6 +156,7 @@
     $('flPlay').innerHTML = playing ? ICON.pause : ICON.play;
     $('flPlay').setAttribute('aria-label', playing ? 'Pause' : 'Play');
     A.setChrome(!playing); // the header (place, progress) comes back while paused
+    headUpdate();
     if (playing) { follow = true; kick(); timer = setTimeout(step, 250); }
     else { follow = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } } // paused: the page is yours, nothing pulls it
     A.wakePoke && A.wakePoke();
@@ -206,7 +212,20 @@
     pause: '<svg viewBox="0 0 24 24"><path d="M8 5.5h2.8v13H8zM13.2 5.5H16v13h-2.8z" fill="currentColor" stroke="none"/></svg>',
   };
   const STEPS = [120, 150, 180, 210, 240, 260, 280, 300, 330, 360, 400, 450, 500, 560, 620, 700, 800];
-  function updateSpeed() { $('flWpm').textContent = F.wpm; }
+  function updateSpeed() { $('flWpm').textContent = F.wpm; headUpdate(); }
+  // The status line that stands in for the header while playing: what is happening, and how far through.
+  function headUpdate() {
+    const h = $('flhead'); if (!h) return;
+    const p = parseFloat($('top').style.getPropertyValue('--p')) || 0;
+    h.innerHTML = `<span><b>Flow · playing</b></span><span>${F.wpm} wpm · ${Math.round(p * 100)}%</span>`;
+  }
+  // Settings (Aa → Flow) change the same values the bar and the options popover do.
+  function set(k, v) {
+    if (!(k in F) && !['wpm', 'chunk', 'ahead', 'fade', 'dim', 'pauses'].includes(k)) return;
+    if (k === 'wpm') v = Math.max(STICK.min, Math.min(STICK.max, Math.round(+v) || F.wpm));
+    F[k] = v; saveF(); applyAhead(); updateSpeed();
+    if (!$('flowopts').hidden) buildOpts();
+  }
   function speed(dir) {
     const k = STEPS.findIndex((s) => s >= F.wpm);
     const at = k < 0 ? STEPS.length - 1 : (STEPS[k] === F.wpm ? k : (dir > 0 ? k - 1 : k));
@@ -235,8 +254,10 @@
       '<div class="flw"><b id="flWpm"></b><small>wpm</small></div>' +
       '<button id="flFaster" aria-label="Faster"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button></div>' +
       '<button id="flOpts" aria-label="Flow options" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>' +
-      '<button id="flExit" aria-label="Stop flow reading"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+      '<span class="flsep" aria-hidden="true"></span><button id="flExit" aria-label="Stop flow reading"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     document.body.appendChild(bar);
+    const head = document.createElement('div'); head.id = 'flhead'; head.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(head);
     const opts = document.createElement('div');
     opts.id = 'flowopts'; opts.hidden = true;
     document.body.appendChild(opts);
@@ -270,7 +291,8 @@
   function stickUI() {
     if (stickEl) return stickEl;
     stickEl = document.createElement('div'); stickEl.id = 'flstick'; stickEl.setAttribute('aria-hidden', 'true');
-    stickEl.innerHTML = '<i class="fls-up">+</i><i class="fls-dn">−</i><b class="fls-k"></b><span class="fls-w"></span>';
+    stickEl.innerHTML = '<i class="fls-up">+</i><i class="fls-dn">−</i><span class="fls-rl u"></span><span class="fls-rl"></span><span class="fls-tk"></span>' +
+      '<span class="fls-ln"></span><b class="fls-k"></b><div class="fls-r"><div><b class="fls-w"></b><small>WPM</small></div><span class="fls-c"></span></div>';
     document.body.appendChild(stickEl); return stickEl;
   }
   function stickTilt(t) { // -1 (full down, slower) .. 1 (full up, faster), after the dead zone and curve
@@ -284,8 +306,12 @@
     const el = stickUI();
     el.style.left = t.cx + 'px'; el.style.top = t.cy + 'px';
     el.querySelector('.fls-k').style.transform = `translate(-50%, calc(-50% + ${t.ky}px))`;
-    el.querySelector('.fls-w').textContent = Math.round(t.wpm / 5) * 5 + ' wpm';
-    el.classList.toggle('lft', t.cx > innerWidth - 150); el.classList.toggle('up', t.tilt > 0); el.classList.toggle('dn', t.tilt < 0);
+    el.querySelector('.fls-w').textContent = Math.round(t.wpm / 5) * 5;
+    const ln = el.querySelector('.fls-ln'), up = t.ky < 0;
+    ln.style.height = Math.abs(t.ky) + 'px'; ln.style.marginTop = up ? t.ky + 'px' : '0';
+    const rate = Math.round(Math.abs(t.tilt) * STICK.rate / 5) * 5;
+    el.querySelector('.fls-c').textContent = t.tilt > 0 ? `Faster +${rate}/s` : t.tilt < 0 ? `Slower −${rate}/s` : 'Holding';
+    el.classList.toggle('lft', t.cx < 170); el.classList.toggle('up', t.tilt > 0); el.classList.toggle('dn', t.tilt < 0);
   }
   function stickTick(now) {
     const t = touch; if (!t || !t.stick) return;
@@ -350,5 +376,5 @@
 
   build();
   $('btnFlow').addEventListener('click', start);
-  CS.flow = { start, stop, get active() { return active; }, get playing() { return playing; }, settings: F, _cur: () => cur };
+  CS.flow = { start, stop, set, get active() { return active; }, get playing() { return playing; }, settings: F, _cur: () => cur };
 })();

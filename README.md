@@ -32,14 +32,14 @@ Bold, italics, links and code work as usual. See `sample.md`, which also loads o
 
 ## Using it
 
-- **Bottom bar:** Library, `Aa` (reading settings), Contents, Search, Annotations. Tapping the header (chapter, section and progress) also opens Contents.
+- **Bottom bar:** Library, Contents, Search, **▶ Flow** (in the middle), Annotations, `Aa` (reading settings). Tapping the header (chapter, section and progress) also opens Contents.
 - **Library** (books button, left of the bottom bar): add several `.md` files at once, or paste Markdown. Books are kept on the device in IndexedDB and work offline. You can also drag files onto the page on a desktop or iPad.
 - **Reading settings (`Aa`):** a live preview, and sections you can jump between:
-  - *Text:* reading mode (Codeshape, Soft scan, Prose), font, size, line height, left or justified (with hyphenation).
-  - *Theme:* OLED, Sepia, Daylight, Slate; an accent colour per theme; text contrast, to dim the text for reading in the dark.
-  - *Layout:* margins, column width (wide screens), clause indent, clause and thought-group spacing, guide rails (lines, coloured by depth, dotted or off), paragraph numbers.
-  - *Highlights:* style (color, muted, bold only), and negations, pivots, dates & citations each on or off.
-  - *Controls:* hide the bars while reading, what a tap on the page does (show the bars, or turn pages: left third back, right third forward), progress for the chapter or the whole book, reading speed for the minutes left, keep the screen on (where the browser supports it).
+  - *Look:* skin (Ink: black for OLED; Dusk: dark blue-grey; Paper: warm light; Day: bright light), an accent colour per skin, font (Serif: Newsreader; Book: Literata; Sans: Geist; Mono: Geist Mono), size, line height, text contrast (to dim the text for reading in the dark). On the light skins the header sits on a dark band, so the iPhone's white status-bar text stays readable.
+  - *Shape:* reading mode (Codeshape, Soft scan, Prose), guide rails (lines, coloured by depth, dotted or off), clause indent, clause and thought-group spacing, margins, column width (wide screens), left or justified (with hyphenation), paragraph numbers. A clause that wraps indents its second line a little, so it never looks like a new clause.
+  - *Turns:* highlight style (color, muted, bold only), and negations, pivots, dates & citations each on or off.
+  - *Flow:* the same speed and options as Flow's own sliders button.
+  - *More:* hide the bars while reading, what a tap on the page does (show the bars, or turn pages: left third back, right third forward), progress for the chapter or the whole book, reading speed for the minutes left, keep the screen on (where the browser supports it).
   - *Reset to defaults*, with Undo. Everything is saved on the device.
 - **Flow (text types itself out):** tap **▶** in the bottom bar. From where you are reading, the text appears at a steady pace, like a reply streaming in, and the page follows so the newest words stay at eye level; everything you have read stays on screen. Tap the text to pause or play. To change speed while it plays, put your thumb anywhere and drag up (faster) or down (slower), like a game's thumbstick: the further you pull, the quicker the speed changes, a small wobble does nothing, and back in the middle it holds; let go to keep the new speed (remembered). **−** / **+** step the speed too, **«** to go back a line, **✕** to stop. While paused, drag to scroll back as usual; a mouse wheel pauses. The sliders button chooses whether words fade in or just appear (they just appear unless you turn fading on); word by word, a few words, or a whole clause at a time; text ahead hidden or faint; whether read text softens; and natural pauses at commas, sentence ends and new thoughts. On a keyboard: space plays and pauses, ← goes back, ↑/↓ change speed, Esc stops.
 - **Books written a section at a time:** in the Library, tap **⋯** on a book, then **Add sections**, and pick one or more `.md` files. They are added to the end of that book in file-name order ("part 2" before "part 10"); each file's frontmatter is ignored, and a section already in the book is skipped. The book keeps its cover, name, reading place, pins, highlights and notes. Undo is offered right after.
@@ -50,6 +50,10 @@ Bold, italics, links and code work as usual. See `sample.md`, which also loads o
 - **Gestures:** tap the page to show or hide the controls; they also hide when you scroll down and come back when you scroll up. Double-tap a clause to pin it; press and hold selects text. With a keyboard, the arrow keys, Page Up / Down and the space bar turn pages.
 - **Search** tolerates typos and also looks through your notes (switch off with *Include notes*). Tapping a result pulses that clause, and a toast offers *Return to previous spot*.
 - **Memory:** your position, pins, highlights and notes are saved per book on this device (deleting a book removes them); settings are shared by all books.
+
+## Look
+
+Fonts are served with the app from `fonts/` (Newsreader, Literata, Geist, Geist Mono; SIL Open Font License, licence files alongside) and cached for offline use, with system fonts as fallbacks. A book without an uploaded cover gets a generated one (one of seven designs, picked from its title); an uploaded cover is shown exactly as uploaded.
 
 ## Develop
 

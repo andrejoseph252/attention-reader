@@ -21,17 +21,19 @@
   // Everything the Aa sheet controls, saved in cs:settings. An older save is merged over these
   // defaults, and any value that is out of range or no longer offered falls back to its default.
   const DEFAULTS = {
-    theme: 'oled', mode: 'codeshape', font: 'serif', fs: 18, lh: 1.6, align: 'left',
+    theme: 'oled', mode: 'codeshape', font: 'serif', fs: 19.5, lh: 1.45, align: 'left',
     accents: {}, tb: 100,
-    margin: 20, colw: 'medium', indent: 16, clgap: 0.12, gap: 1.1, rails: 'line', pn: true,
+    margin: 24, colw: 'medium', indent: 17, clgap: 0.12, gap: 0.9, rails: 'line', pn: true,
     hl: 'full', hneg: true, hpiv: true, hmeta: true,
     autohide: true, taps: 'bars', prog: 'chapter', wpm: 230, wake: false,
   };
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const THEME_BG = { oled: '#000000', slate: '#141518', sepia: '#F6F1E7', day: '#FFFFFF' };
-  const THEMES = [['oled', 'OLED', '#000', '#E5E5EA'], ['sepia', 'Sepia', '#F6F1E7', '#24211C'], ['day', 'Daylight', '#fff', '#1C1C1E'], ['slate', 'Slate', '#141518', '#B9BCC4']];
+  const THEME_BG = { oled: '#000000', slate: '#0D1015', sepia: '#F3EDE2', day: '#F6F6F3' };
+  // Skins keep their saved values; these are the names shown. [value, name, page, ink, accent]
+  const THEMES = [['oled', 'Ink', '#000', '#EDE9E2', '#F4AE52'], ['slate', 'Dusk', '#0D1015', '#DCE2EC', '#8EB6FF'], ['sepia', 'Paper', '#F3EDE2', '#26211A', '#B5521D'], ['day', 'Day', '#F6F6F3', '#131313', '#2F55F4']];
+  const skinName = (v) => (THEMES.find((t) => t[0] === v) || THEMES[0])[1];
   // Each skin's own accent, and the named swatch it matches (left out of the list for that skin).
-  const THEME_ACCENT = { oled: ['#F5B041', 'amber'], slate: ['#D9A441', 'amber'], sepia: ['#874F06', 'amber'], day: ['#0A66D8', 'blue'] };
+  const THEME_ACCENT = { oled: ['#F4AE52', 'amber'], slate: ['#8EB6FF', 'blue'], sepia: ['#B5521D', ''], day: ['#2F55F4', 'blue'] };
   const DARK = { oled: true, slate: true, sepia: false, day: false };
   // Accent colours: a light tone for the dark skins and a deeper one for the light skins, so buttons
   // and the progress line keep their contrast. Chosen per skin.
@@ -39,35 +41,43 @@
     ['rose', 'Rose', '#FF8AA6', '#B42952'], ['violet', 'Violet', '#B9A2FF', '#6B4BC8'], ['graphite', 'Graphite', '#C7C7CC', '#48484A']];
   const COLW = { narrow: '34rem', medium: '40rem', wide: '52rem' };
   const px = (v) => v + 'px', em = (d) => (v) => (+v).toFixed(d) + 'em';
+  // Five tabs: Look (skin, face, size), Shape (the clause tree), Turns (turn words), Flow, More.
+  // Controls with store 'flow' edit Flow reading's own settings (cs:flow, through CS.flow).
   const SECTIONS = [
-    ['text', 'Text', [
-      { k: 'mode', type: 'seg', label: 'Reading mode', opts: [['codeshape', 'Codeshape'], ['scan', 'Soft scan'], ['prose', 'Prose']] },
-      { k: 'font', type: 'seg', label: 'Font', opts: [['sans', 'Sans'], ['serif', 'Serif'], ['book', 'Book'], ['mono', 'Mono']] },
-      { k: 'fs', type: 'range', label: 'Font size', min: 14, max: 28, step: 0.5, fmt: px },
-      { k: 'lh', type: 'range', label: 'Line height', min: 1.3, max: 2, step: 0.05, fmt: (v) => (+v).toFixed(2) },
-      { k: 'align', type: 'seg', label: 'Alignment', opts: [['left', 'Left'], ['justify', 'Justified']], note: 'Justified text also hyphenates long words.' },
-    ]],
-    ['theme', 'Theme', [
+    ['look', 'Look', [
       { type: 'themes' },
       { type: 'accent' },
+      { k: 'font', type: 'seg', label: 'Typeface', faces: true, opts: [['serif', 'Serif'], ['book', 'Book'], ['sans', 'Sans'], ['mono', 'Mono']] },
+      { k: 'fs', type: 'range', label: 'Size', min: 14, max: 28, step: 0.5, fmt: (v) => String(+v) },
+      { k: 'lh', type: 'range', label: 'Line spacing', min: 1.3, max: 2, step: 0.05, fmt: (v) => (+v).toFixed(2) },
       { k: 'tb', type: 'range', label: 'Text contrast', min: 40, max: 100, step: 5, fmt: (v) => v + '%', note: 'Lower it to read in the dark without the text glaring.' },
     ]],
-    ['layout', 'Layout', [
-      { k: 'margin', type: 'range', label: 'Margins', min: 8, max: 48, step: 2, fmt: px },
-      { k: 'colw', type: 'seg', label: 'Column width', opts: [['narrow', 'Narrow'], ['medium', 'Medium'], ['wide', 'Wide']], wide: true },
+    ['shape', 'Shape', [
+      { k: 'mode', type: 'seg', label: 'Reading mode', opts: [['codeshape', 'Codeshape'], ['scan', 'Soft scan'], ['prose', 'Prose']] },
+      { k: 'rails', type: 'seg', label: 'Guide rails', opts: [['line', 'Lines'], ['tint', 'By depth'], ['dotted', 'Dotted'], ['off', 'Off']], only: 'codeshape', note: 'Rails show in Codeshape mode.' },
       { k: 'indent', type: 'range', label: 'Clause indent', min: 8, max: 28, step: 1, fmt: px },
       { k: 'clgap', type: 'range', label: 'Clause spacing', min: 0, max: 0.6, step: 0.02, fmt: em(2) },
       { k: 'gap', type: 'range', label: 'Thought-group spacing', min: 0.3, max: 2.4, step: 0.1, fmt: em(1) },
-      { k: 'rails', type: 'seg', label: 'Guide rails', opts: [['line', 'Lines'], ['tint', 'By depth'], ['dotted', 'Dotted'], ['off', 'Off']], only: 'codeshape', note: 'Rails show in Codeshape mode.' },
+      { k: 'margin', type: 'range', label: 'Margins', min: 8, max: 48, step: 2, fmt: px },
+      { k: 'colw', type: 'seg', label: 'Column width', opts: [['narrow', 'Narrow'], ['medium', 'Medium'], ['wide', 'Wide']], wide: true },
+      { k: 'align', type: 'seg', label: 'Alignment', opts: [['left', 'Left'], ['justify', 'Justified']], note: 'Justified text also hyphenates long words.' },
       { k: 'pn', type: 'switch', label: 'Paragraph numbers', note: 'The numbers a book gives its paragraphs.' },
     ]],
-    ['hl', 'Highlights', [
+    ['turns', 'Turns', [
       { k: 'hl', type: 'seg', label: 'Style', opts: [['full', 'Color'], ['subtle', 'Muted'], ['mono', 'Bold only']] },
       { k: 'hneg', type: 'switch', label: 'Negations', sample: ['neg', 'not, never, no, without'] },
       { k: 'hpiv', type: 'switch', label: 'Pivots', sample: ['piv', 'but, because, if, however'] },
       { k: 'hmeta', type: 'switch', label: 'Dates & citations', sample: ['date', '185 C.E. · (Mark 8:27)'] },
     ]],
-    ['controls', 'Controls', [
+    ['flow', 'Flow', [
+      { k: 'wpm', store: 'flow', type: 'range', label: 'Flow speed', min: 80, max: 900, step: 5, fmt: (v) => v + ' wpm', note: 'While Flow plays, drag up or down anywhere on the page to change it.' },
+      { k: 'chunk', store: 'flow', type: 'seg', label: 'Appears', opts: [['word', 'Word by word'], ['few', 'A few words'], ['clause', 'By clause']] },
+      { k: 'ahead', store: 'flow', type: 'seg', label: 'Text ahead', opts: [['hidden', 'Hidden'], ['faint', 'Faint']] },
+      { k: 'fade', store: 'flow', type: 'switch', label: 'Fade words in', note: 'Off: words just appear.' },
+      { k: 'dim', store: 'flow', type: 'switch', label: 'Soften what\'s read', note: 'Earlier text stays, a little dimmer.' },
+      { k: 'pauses', store: 'flow', type: 'switch', label: 'Natural pauses', note: 'Rest a beat at commas, sentence ends and new thoughts.' },
+    ]],
+    ['more', 'More', [
       { k: 'autohide', type: 'switch', label: 'Hide bars while reading', note: 'They slide away as you scroll down and come back when you scroll up.' },
       { k: 'taps', type: 'seg', label: 'Tapping the page', opts: [['bars', 'Shows bars'], ['pages', 'Turns pages']], note: 'Turns pages: tap the left third to go back a screen, the right third to go on, the middle for the bars. Double-tap still pins.' },
       { k: 'prog', type: 'seg', label: 'Progress shows', opts: [['chapter', 'Chapter'], ['book', 'Whole book']] },
@@ -75,7 +85,12 @@
       { k: 'wake', type: 'switch', label: 'Keep screen on', needs: 'wakeLock', note: 'While a book is open. The screen may sleep again after 10 minutes without scrolling.' },
     ]],
   ];
-  const CONTROLS = SECTIONS.flatMap((sec) => sec[2]).filter((c) => c.k);
+  const CONTROLS = SECTIONS.flatMap((sec) => sec[2]).filter((c) => c.k && !c.store);
+  const FLOWCTL = SECTIONS.flatMap((sec) => sec[2]).filter((c) => c.store === 'flow');
+  // A control's current value, and setting it: the reading settings (S) or Flow's own.
+  const getV = (c) => (c.store === 'flow' ? (CS.flow ? CS.flow.settings[c.k] : undefined) : S[c.k]);
+  const ctlOf = (k, store) => (store === 'flow' ? FLOWCTL : CONTROLS).find((c) => c.k === k);
+  const pct = (c, v) => ((Math.min(c.max, Math.max(c.min, +v)) - c.min) / (c.max - c.min) * 100).toFixed(1) + '%';
 
   function loadSettings() {
     const saved = kv.get('cs:settings', {}) || {};
@@ -128,49 +143,59 @@
 
   /* ---- The Aa sheet: a live preview and section tabs in its head, the controls below ---- */
   const PREVIEW = `<div class="tg"><p class="cl"><span class="pn">12</span>${CS.inline('The text did NOT say so,')}</p><blockquote><p class="cl">${CS.inline('but IF you read it in 185 C.E.,')}</p><blockquote><p class="cl">${CS.inline('you would never miss the turn.')}</p></blockquote></blockquote></div>`;
+  const FACES = { serif: '"Newsreader", Georgia, serif', book: '"Literata", Georgia, serif', sans: '"Geist", system-ui, sans-serif', mono: '"Geist Mono", ui-monospace, monospace' };
   function segHTML(c) {
-    return `<div class="ctl${c.only ? ' only-' + c.only : ''}"><div class="clabel" id="lb-${c.k}">${c.label}</div>` +
-      `<div class="seg" role="radiogroup" aria-labelledby="lb-${c.k}" data-key="${c.k}">` +
-      c.opts.map(([v, t]) => `<button role="radio" aria-checked="${S[c.k] === v}" data-v="${v}" class="${S[c.k] === v ? 'on' : ''}">${t}</button>`).join('') +
+    const cur = getV(c), st = c.store ? ` data-store="${c.store}"` : '';
+    const label = (v, t) => (c.faces ? `<span class="ag" style="font-family:${FACES[v].replace(/"/g, '&quot;')}">Ag</span><small>${t}</small>` : t);
+    return `<div class="ctl${c.only ? ' only-' + c.only : ''}"><div class="clabel" id="lb-${c.store || ''}${c.k}">${c.label}</div>` +
+      `<div class="seg${c.faces ? ' faces' : ''}" role="radiogroup" aria-labelledby="lb-${c.store || ''}${c.k}" data-key="${c.k}"${st}>` +
+      c.opts.map(([v, t]) => `<button role="radio" aria-checked="${cur === v}" aria-label="${t}" data-v="${v}" class="${cur === v ? 'on' : ''}">${label(v, t)}</button>`).join('') +
       `</div>${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
   }
   function accentHTML() {
     const cur = S.accents[S.theme] || '';
     const sw = (id, name, color) => `<button role="radio" data-acc="${id}" aria-checked="${cur === id}" aria-label="${name}" title="${name}" class="${cur === id ? 'on' : ''}"><i style="background:${color}"></i></button>`;
     const [own, ownId] = THEME_ACCENT[S.theme];
-    return sw('', 'Theme default', own) + ACCENTS.filter((a) => a[0] !== ownId).map(([id, name, dk, lt]) => sw(id, name, DARK[S.theme] ? dk : lt)).join('');
+    return sw('', 'Skin default', own) + ACCENTS.filter((a) => a[0] !== ownId).map(([id, name, dk, lt]) => sw(id, name, DARK[S.theme] ? dk : lt)).join('');
   }
   function ctlHTML(c) {
     if (c.wide && innerWidth < 640) return '';
     if (c.type === 'seg') return segHTML(c);
+    const v = getV(c), id = (c.store ? c.store + '-' : '') + c.k;
     if (c.type === 'range') {
-      return `<div class="ctl slider"><label for="sl-${c.k}">${c.label}</label><output id="out-${c.k}" for="sl-${c.k}">${c.fmt(S[c.k])}</output>` +
-        `<input type="range" id="sl-${c.k}" data-k="${c.k}" min="${c.min}" max="${c.max}" step="${c.step}" value="${S[c.k]}">${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
+      return `<div class="ctl slider"><label for="sl-${id}">${c.label}</label><output id="out-${id}" for="sl-${id}">${c.fmt(v)}</output>` +
+        `<input type="range" id="sl-${id}" data-k="${c.k}"${c.store ? ` data-store="${c.store}"` : ''} min="${c.min}" max="${c.max}" step="${c.step}" value="${v}" style="--pct:${pct(c, v)}">${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
     }
     if (c.type === 'switch') {
       const off = c.needs && !(c.needs in navigator);
       const sub = off ? 'Not available in this browser.' : c.sample ? `<span class="${c.sample[0]}">${c.sample[1]}</span>` : c.note || '';
-      return `<button class="ctl swrow" role="switch" data-sw="${c.k}" aria-checked="${!off && !!S[c.k]}"${off ? ' disabled' : ''}>` +
+      return `<button class="ctl swrow" role="switch" data-sw="${c.k}"${c.store ? ` data-store="${c.store}"` : ''} aria-checked="${!off && !!v}"${off ? ' disabled' : ''}>` +
         `<span class="swl">${c.label}${sub ? `<small>${sub}</small>` : ''}</span><i class="sw" aria-hidden="true"></i></button>`;
     }
     if (c.type === 'themes') {
-      return '<div class="ctl"><div class="clabel" id="lb-theme">Theme</div><div class="themes" role="radiogroup" aria-labelledby="lb-theme">' + THEMES.map(([v, t, bg, fg]) =>
-        `<button role="radio" aria-checked="${S.theme === v}" data-theme-v="${v}" class="${S.theme === v ? 'on' : ''}"><i style="background:${bg};color:${fg}">Aa</i>${t}</button>`).join('') + '</div></div>';
+      return `<div class="ctl"><div class="clabel" id="lb-theme">Skin<em id="skinName">${skinName(S.theme)}</em></div><div class="themes" role="radiogroup" aria-labelledby="lb-theme">` + THEMES.map(([v, t, bg, fg, ac]) =>
+        `<button role="radio" aria-checked="${S.theme === v}" data-theme-v="${v}" class="${S.theme === v ? 'on' : ''}"><span class="mini" style="--mb:${bg};--mi:${fg};--ma:${ac}" aria-hidden="true">Aa<i></i><i></i></span>${t}</button>`).join('') + '</div></div>';
     }
     if (c.type === 'accent') return `<div class="ctl"><div class="clabel" id="lb-acc">Accent</div><div class="accents" id="accRow" role="radiogroup" aria-labelledby="lb-acc">${accentHTML()}</div></div>`;
     return '';
   }
   function buildAa() {
     $('aaPrev').innerHTML = PREVIEW;
-    $('aaNav').innerHTML = SECTIONS.map(([id, title], k) => `<button data-go-sec="${id}"${k === 0 ? ' aria-current="true"' : ''}>${title}</button>`).join('');
-    $('aaBody').innerHTML = SECTIONS.map(([id, title, ctls]) => `<section class="aasec" data-sec="${id}" aria-labelledby="sec-${id}"><h3 id="sec-${id}">${title}</h3>` +
-      (id === 'hl' ? '<p class="cnote only-prose">Prose mode shows the text plain, without highlights.</p>' : '') +
+    const nn = (k) => String(k + 1).padStart(2, '0');
+    $('aaNav').innerHTML = SECTIONS.map(([id, title], k) => `<button data-go-sec="${id}"${k === 0 ? ' aria-current="true"' : ''}><i aria-hidden="true">${nn(k)}</i>${title}</button>`).join('');
+    $('aaTitle').textContent = SECTIONS[0][1];
+    $('aaBody').innerHTML = SECTIONS.map(([id, title, ctls], k) => `<section class="aasec" data-sec="${id}" aria-labelledby="sec-${id}"><h3 id="sec-${id}"><b aria-hidden="true">${nn(k)}</b>${title}</h3>` +
+      (id === 'turns' ? '<p class="cnote only-prose">Prose mode shows the text plain, without highlights.</p>' : '') +
       ctls.map(ctlHTML).join('') + '</section>').join('') +
       '<div class="aafoot"><button class="btn" id="btnReset">Reset to defaults</button></div>';
   }
   const aaScroll = document.querySelector('#sheet-aa .sbody');
   let spyHold = 0;
-  function markSec(id) { $('aaNav').querySelectorAll('button').forEach((b) => { if (b.dataset.goSec === id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); }
+  function markSec(id) {
+    $('aaNav').querySelectorAll('button').forEach((b) => { if (b.dataset.goSec === id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+    const sec = SECTIONS.find((x) => x[0] === id); if (sec) $('aaTitle').textContent = sec[1];
+  }
+  $('aaDone').addEventListener('click', () => closeSheet());
   aaScroll.addEventListener('scroll', () => {
     if (Date.now() < spyHold) return;
     const secs = Array.from($('aaBody').querySelectorAll('.aasec')); if (!secs.length) return;
@@ -190,15 +215,17 @@
   $('aaBody').addEventListener('click', (e) => {
     const seg = e.target.closest('.seg button');
     if (seg) {
-      const key = seg.parentElement.dataset.key; S[key] = seg.dataset.v;
+      const key = seg.parentElement.dataset.key, flow = seg.parentElement.dataset.store === 'flow';
       seg.parentElement.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === seg); b.setAttribute('aria-checked', b === seg); });
+      if (flow) { if (CS.flow) CS.flow.set(key, seg.dataset.v); return; }
+      S[key] = seg.dataset.v;
       applySettings(true); return;
     }
     const th = e.target.closest('[data-theme-v]');
     if (th) {
       S.theme = th.dataset.themeV;
       document.querySelectorAll('[data-theme-v]').forEach((b) => { b.classList.toggle('on', b === th); b.setAttribute('aria-checked', b === th); });
-      $('accRow').innerHTML = accentHTML();
+      $('accRow').innerHTML = accentHTML(); $('skinName').textContent = skinName(S.theme);
       applySettings(false); return;
     }
     const ac = e.target.closest('[data-acc]');
@@ -208,6 +235,10 @@
       applySettings(false); return;
     }
     const sw = e.target.closest('[data-sw]');
+    if (sw && !sw.disabled && sw.dataset.store === 'flow') {
+      const on = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', on);
+      if (CS.flow) CS.flow.set(sw.dataset.sw, on); return;
+    }
     if (sw && !sw.disabled) {
       const k = sw.dataset.sw; S[k] = !S[k]; sw.setAttribute('aria-checked', S[k]);
       applySettings(true); return;
@@ -224,8 +255,11 @@
   let slide = null; // the place mark of the current burst (or false: no book)
   $('aaBody').addEventListener('input', (e) => {
     const k = e.target.dataset.k; if (!k) return;
-    S[k] = +e.target.value;
-    $('out-' + k).textContent = CONTROLS.find((c) => c.k === k).fmt(S[k]);
+    const store = e.target.dataset.store, c = ctlOf(k, store), v = +e.target.value;
+    e.target.style.setProperty('--pct', pct(c, v));
+    $('out-' + (store ? store + '-' : '') + k).textContent = c.fmt(v);
+    if (store === 'flow') { if (CS.flow) CS.flow.set(k, v); return; }
+    S[k] = v;
     if (k === 'wpm') { applySettings(false); refreshBookHead(); return; }
     if (slide === null) {
       slide = placeMark();
@@ -291,6 +325,9 @@
       const kick = ch.pre && ch.pre.length ? ch.pre.map(esc).join(' · ') : `Chapter ${k + 1}`;
       if (ch.heading) h += `<h1 id="${ch.heading.id}" data-ch="${k}"><span class="kicker">${kick}</span>${ch.heading.html}</h1>`;
       else h += `<h1 id="${ch.id}" data-ch="${k}"><span class="kicker">Opening</span>${esc(ch.title)}</h1>`;
+      // Under the title: how much there is (sections, or words) and how long it takes.
+      const nsec = ch.toc ? ch.toc.length : 0;
+      h += `<div class="chrule"><span>${nsec > 1 ? nsec + ' sections' : (ch.words || 0).toLocaleString('en') + ' words'}</span><span>${fmtMin((ch.words || 0) / wpm())}</span></div>`;
       for (const b of ch.blocks) {
         if (b.type === 'group') h += renderGroup(b);
         else if (b.type === 'h') h += `<h${b.level} id="${b.id}" data-ch="${k}">${b.html}</h${b.level}>`;
@@ -310,7 +347,7 @@
   function showEmpty() {
     state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = []; state.pins = [];
     hideBar();
-    $('book').innerHTML = '<div class="empty"><b>Your library is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd">Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
+    $('book').innerHTML = '<div class="empty"><div class="ei" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 4.5v15M8.5 4.5v15M4.5 4.5h4M4.5 19.5h4"/><path d="M12.4 5.6l3-.8 3.9 14.5-3 .8z"/></svg></div><b>Your shelf is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
     $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = ''; $('top').style.setProperty('--p', 0); lastP = '';
     $('emptyAdd').onclick = () => $('file').click();
     $('emptySample').onclick = () => addSample().then(openBook);
@@ -448,6 +485,25 @@
     return ans;
   }
 
+  // Where the reader is: chapter index, progress through it (pc) and through the book by words (pb).
+  function progressNow() {
+    if (!state.book || !state.chapters.length) return null;
+    const line = readLine(), ci = Math.max(0, lastAbove(state.chapters, line + 40));
+    const chEl = state.chapters[ci], ch = state.book.chapters[ci];
+    if (!chEl || !ch) return null;
+    const r = chEl.getBoundingClientRect();
+    const span = Math.max(1, r.height - (scroller.clientHeight - line));
+    const pc = Math.min(1, Math.max(0, (line - r.top) / span));
+    const pb = state.totalWords > 0 ? Math.min(1, (state.wordsBefore[ci] + ch.words * pc) / state.totalWords) : pc;
+    return { ci, pc, pb, leftBook: state.totalWords * (1 - pb), leftCh: ch.words * (1 - pc) };
+  }
+  const nn = (k) => String(k).padStart(2, '0');
+  // "6 h 28 min" as display figures: 6h 28m.
+  function hmHTML(min) {
+    min = Math.max(0, Math.round(min));
+    const h = Math.floor(min / 60), m = min % 60;
+    return h ? `${h}<i>h</i>${m ? ` ${m}<i>m</i>` : ''}` : `${Math.max(1, m)}<i>min</i>`;
+  }
   let lastHead = '', lastP = '', lastProg = '';
   function updateHeader() {
     if (!state.book) return;
@@ -483,7 +539,7 @@
     // Runs on every scroll frame: touch the DOM only when something visible changed.
     const pv = p.toFixed(3);
     if (pv !== lastP) { lastP = pv; $('top').style.setProperty('--p', pv); }
-    const prog = p >= 0.995 ? `<b>Done</b><br>${whole ? 'book' : 'chapter'}` : `<b>${Math.round(p * 100)}%</b><br>~${fmtMin(leftWords / wpm())} left`;
+    const prog = p >= 0.995 ? `<small>${whole ? 'Book' : 'Chapter'}</small><b>Done</b>` : `<small>~${fmtMin(leftWords / wpm())} left</small><b>${Math.round(p * 100)}<i>%</i></b>`;
     if (prog !== lastProg) { lastProg = prog; $('hProg').innerHTML = prog; }
   }
 
@@ -660,7 +716,7 @@
   function barHTML(cur, withDel) {
     return M.COLORS.map(([c, name, hex]) => `<button class="swb" data-color="${c}" aria-label="${name} highlight" aria-pressed="${cur === c}" style="--c:${hex}"><i></i></button>`).join('') +
       '<span class="sep" aria-hidden="true"></span>' +
-      `<button data-act="note" aria-label="Note">${BAR_ICONS.note}</button><button data-act="copy" aria-label="Copy">${BAR_ICONS.copy}</button>` +
+      `<button data-act="note" aria-label="Note"${withDel ? '' : ' class="lbl"'}>${BAR_ICONS.note}${withDel ? '' : '<span>Note</span>'}</button><button data-act="copy" aria-label="Copy">${BAR_ICONS.copy}</button>` +
       (withDel ? `<button data-act="del" class="del" aria-label="Remove highlight">${BAR_ICONS.del}</button>` : '');
   }
   function barRects() {
@@ -682,6 +738,9 @@
     const cx = (bar.mode === 'sel' ? last.left + last.width / 2 : (first.left + last.right) / 2);
     const x = Math.max(8, Math.min(innerWidth - bw - 8, cx - bw / 2));
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    // The little pointer aims at the selection; it flips to the bottom edge when the bar sits above it.
+    el.classList.toggle('above', y + bh <= first.top);
+    el.style.setProperty('--ax', Math.round(Math.max(18, Math.min(bw - 18, cx - x))) + 'px');
   }
   function showBar(mode, data) {
     bar.mode = mode; bar.sel = mode === 'sel' ? data : null; bar.id = mode === 'hl' ? data : null;
@@ -807,31 +866,48 @@
   const chapterOf = (i) => { const cl = state.clauses[i]; const ch = cl && cl.closest('.chapter'); return ch ? +ch.dataset.ch : 0; };
   const sectionOf = (i) => { const cl = state.clauses[i]; if (!cl) return ''; const hk = headingFor(cl); const h = hk >= 0 ? state.headings[hk] : null; return h && h.tagName !== 'H1' ? h.textContent : ''; };
   const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg>';
+  // "now", "5 min", "3 h", "2 d", "4 w", or a date.
+  function ago(t) {
+    if (!t) return '';
+    const m = Math.max(0, (Date.now() - t) / 60000);
+    if (m < 1) return 'now';
+    if (m < 60) return Math.round(m) + ' min';
+    if (m < 1440) return Math.round(m / 60) + ' h';
+    if (m < 10080) return Math.round(m / 1440) + ' d';
+    if (m < 525600) return Math.round(m / 10080) + ' w';
+    return new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
+  }
   function buildAnns() {
     const f = state.annFilter;
-    if (!state.book) { $('annChips').innerHTML = ''; $('annExport').hidden = true; $('pinsBody').innerHTML = emptyHint('pin', 'No book open', 'Open a book from the library to keep highlights, notes and pins.'); return; }
+    if (!state.book) { $('annKick').textContent = 'Annotations'; $('annChips').innerHTML = ''; $('annExport').hidden = true; $('pinsBody').innerHTML = emptyHint('pin', 'No book open', 'Open a book from the library to keep highlights, notes and pins.'); return; }
     const items = annItems();
+    $('annKick').textContent = `${state.book.title} · ${items.length} mark${items.length === 1 ? '' : 's'}`;
     $('annExport').hidden = !items.length;
     $('annChips').innerHTML = FILTERS.map(([id, t]) => { const n = items.filter((it) => passes(it, id)).length; return `<button role="radio" data-f="${id}" aria-checked="${f === id}" class="${f === id ? 'on' : ''}"><span>${t}<small>${n}</small></span></button>`; }).join('');
     const shown = items.filter((it) => passes(it, f));
     if (!items.length) { $('pinsBody').innerHTML = emptyHint('pin', 'Nothing saved yet', 'Select words to highlight them or add a note (press and hold on iPhone). <b>Double-tap</b> a clause to pin it.'); return; }
     if (!shown.length) { $('pinsBody').innerHTML = emptyHint('pin', { hl: 'No highlights yet', notes: 'No notes yet', pins: 'No pins yet' }[f], f === 'pins' ? '<b>Double-tap</b> a clause to pin it.' : 'Select words in the book to start.'); return; }
-    let h = '', curCh = -1;
-    for (const it of shown) {
-      const ch = chapterOf(it.i);
-      if (ch !== curCh) { h += (curCh >= 0 ? '</ul>' : '') + `<h3 class="annch">${esc(state.book.chapters[ch] ? state.book.chapters[ch].title : '')}</h3><ul class="list annlist">`; curCh = ch; }
-      const sec = sectionOf(it.i);
-      const kindLabel = it.kind === 'pin' ? `${PIN_SVG}Pin` : it.kind === 'note' ? `${M.NOTE_SVG}Note` : `<i class="dot" style="background:${swatch(it.c)}"></i>${M.colorName(it.c)}`;
-      const edge = it.kind === 'hl' ? swatch(it.c) : it.kind === 'pin' ? 'var(--accent)' : 'var(--faint)';
-      h += `<li class="ann k-${it.kind}${(it.a || it.p).orphan ? ' orphan' : ''}"><div class="main" data-i="${it.i}">` +
-        `<div class="loc"><span class="kind">${kindLabel}</span>${sec ? `<span>${esc(sec)}</span>` : ''}</div>` +
-        `<div class="q" style="--hlbar:${edge}">${esc(it.text)}</div>` +
-        (it.note ? `<div class="anote">${esc(it.note)}</div>` : '') +
-        ((it.a || it.p).orphan ? '<div class="sub">This passage could not be found in the text any more.</div>' : '') +
-        `</div><div class="acts"><button class="x" data-note="${it.key}" aria-label="${it.note ? 'Edit note' : 'Add note'}">${M.NOTE_SVG}</button>` +
-        `<button class="x" data-del="${it.key}" aria-label="Delete">${X_ICON}</button></div></li>`;
+    // Grouped by chapter, each group headed by its number, title and count.
+    const groups = [];
+    for (const it of shown) { const ch = chapterOf(it.i); let g = groups[groups.length - 1]; if (!g || g.ch !== ch) groups.push((g = { ch, items: [] })); g.items.push(it); }
+    let h = '';
+    for (const g of groups) {
+      h += `<h3 class="annch"><b>${nn(g.ch + 1)}</b><span>${esc(state.book.chapters[g.ch] ? state.book.chapters[g.ch].title : '')}</span><em>${nn(g.items.length)}</em></h3><ul class="list annlist">`;
+      for (const it of g.items) {
+        const sec = sectionOf(it.i), rec = it.a || it.p;
+        const kindLabel = it.kind === 'pin' ? 'Pin' : it.kind === 'note' ? 'Note' : (it.note ? 'Note' : `${M.colorName(it.c)} highlight`);
+        const edge = it.kind === 'hl' ? swatch(it.c) : it.kind === 'pin' ? 'var(--accent)' : 'var(--faint)';
+        h += `<li class="ann k-${it.kind}${rec.orphan ? ' orphan' : ''}" style="--hlbar:${edge}">${it.kind === 'pin' ? PIN_SVG.replace('<svg', '<svg class="pinmark"') : ''}<div class="main" data-i="${it.i}">` +
+          `<div class="q">${esc(it.text)}</div>` +
+          (it.note ? `<div class="anote">${esc(it.note)}</div>` : '') +
+          (rec.orphan ? '<div class="sub">This passage could not be found in the text any more.</div>' : '') +
+          `<div class="loc"><span class="kind">${kindLabel}</span>${sec ? `<span>${esc(sec)}</span>` : ''}${rec.t ? `<span>${ago(rec.t)}</span>` : ''}</div>` +
+          `</div><div class="acts"><button class="x" data-note="${it.key}" aria-label="${it.note ? 'Edit note' : 'Add note'}">${M.NOTE_SVG}</button>` +
+          `<button class="x" data-del="${it.key}" aria-label="Delete">${X_ICON}</button></div></li>`;
+      }
+      h += '</ul>';
     }
-    $('pinsBody').innerHTML = h + '</ul>';
+    $('pinsBody').innerHTML = h;
   }
   const buildPins = buildAnns;
   $('annChips').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; state.annFilter = b.dataset.f; buildAnns(); });
@@ -912,21 +988,32 @@
   function buildToc() {
     paintTocHead();
     if (tocEditing && state.book) return buildTocEdit();
-    if (!state.book) { $('tocBody').innerHTML = emptyHint('toc', 'No book open', 'Open a book from the library to see its chapters.'); return; }
-    const curCh = Math.max(0, lastAbove(state.chapters, readLine() + 40));
+    if (!state.book) { $('tocKick').textContent = 'Contents'; $('tocBody').innerHTML = emptyHint('toc', 'No book open', 'Open a book from the library to see its chapters.'); return; }
+    const chs = state.book.chapters, P = progressNow() || { ci: 0, pc: 0, pb: 0, leftBook: state.totalWords, leftCh: 0 };
+    $('tocKick').textContent = `${state.book.title} · ${chs.length} chapter${chs.length === 1 ? '' : 's'}`;
+    const curCh = P.ci;
     const hi = lastAbove(state.headings, readLine() + 40);
     const curId = hi >= 0 ? state.headings[hi].id : '';
+    const pctB = (x) => `${Math.round(x * 100)}<i>%</i>`;
+    // Where you are: this chapter, the whole book, the time left.
+    let h = '<div class="tocstats">' + (chs.length > 1
+      ? `<div><span class="kick">Chapter ${curCh + 1}</span><b>${pctB(P.pc)}</b></div><div><span class="kick">Overall</span><b>${pctB(P.pb)}</b></div>`
+      : `<div><span class="kick">Read</span><b>${pctB(P.pb)}</b></div><div><span class="kick">Length</span><b>${hmHTML(state.totalWords / wpm())}</b></div>`) +
+      `<div><span class="kick">Time left</span><b>${hmHTML(P.leftBook / wpm())}</b></div></div>`;
     const item = (n) => {
       const kids = n.children && n.children.length ? '<ul>' + n.children.map(item).join('') + '</ul>' : '';
       const a = `<a href="#${n.id}" class="${n.id === curId ? 'cur' : ''}">${esc(n.title)}</a>`;
-      return kids ? `<li><details ${n.children.some((c) => c.id === curId) || n.id === curId ? 'open' : ''}><summary><span class="chev">${CHEV}</span>${a}</summary>${kids}</details></li>` : `<li><div class="row1"><span class="pad"></span>${a}</div></li>`;
+      return kids ? `<li><details ${n.children.some((c) => c.id === curId) || n.id === curId ? 'open' : ''}><summary>${a}<span class="chev">${CHEV}</span></summary>${kids}</details></li>` : `<li><div class="row1">${a}</div></li>`;
     };
-    let h = '<ul class="toc">';
-    state.book.chapters.forEach((ch, k) => {
-      const id = ch.heading ? ch.heading.id : ch.id;
-      const a = `<a href="#${id}" class="${id === curId || (k === curCh && !curId) ? 'cur' : ''}">${k + 1}. ${esc(ch.title)}</a>`;
-      if (ch.toc.length) h += `<li class="ch"><details class="ch" ${k === curCh ? 'open' : ''}><summary><span class="chev">${CHEV}</span>${a}</summary><ul>${ch.toc.map(item).join('')}</ul></details></li>`;
-      else h += `<li class="ch"><div class="row1"><span class="pad"></span>${a}</div></li>`;
+    const ring = (p) => `<span class="ring" aria-label="${Math.round(p * 100)}% read"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="tr" cx="18" cy="18" r="16"/><circle class="pg" cx="18" cy="18" r="16" stroke-dasharray="${(p * 100.5).toFixed(1)} 200"/></svg><b>${Math.round(p * 100)}</b></span>`;
+    h += '<ul class="toc">';
+    chs.forEach((ch, k) => {
+      const id = ch.heading ? ch.heading.id : ch.id, here = k === curCh;
+      const sub = [...(ch.pre || []).map(esc), ch.toc.length > 1 ? `${ch.toc.length} sections` : '', here ? '<b>Reading</b>' : ''].filter(Boolean).join(' · ');
+      const a = `<a href="#${id}" class="crow${here ? ' here' : ''}${id === curId || (here && !curId) ? ' cur' : ''}"><span class="ix">${nn(k + 1)}</span><span class="tt">${esc(ch.title)}</span>` +
+        (sub ? `<span class="sub">${sub}</span>` : '') + `<span class="rt">${here && chs.length > 1 ? ring(P.pc) : fmtMin(ch.words / wpm())}</span></a>`;
+      if (ch.toc.length) h += `<li class="ch"><details class="ch" ${here ? 'open' : ''}><summary>${a}<span class="chev">${CHEV}</span></summary><ul>${ch.toc.map(item).join('')}</ul></details></li>`;
+      else h += `<li class="ch"><div class="row1">${a}</div></li>`;
     });
     $('tocBody').innerHTML = h + '</ul>';
   }
@@ -1012,6 +1099,7 @@
   $('q').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(runSearch, 110); });
   $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('q').blur(); } });
   function runSearch() {
+    $('qKick').textContent = state.book ? 'In ' + state.book.title : 'Search';
     const q = $('q').value.trim();
     if (!state.book) { $('searchMeta').textContent = 'Open a book first.'; return; }
     if (!q) { $('results').innerHTML = ''; $('searchMeta').textContent = 'Search every chapter. Close matches count too.'; return; }
@@ -1053,20 +1141,19 @@
       .catch((err) => toast('Could not add: ' + err.message));
   }
   /* ---- Covers ---- */
-  // Generated covers: a cloth-bound look in one of a few muted bindings, chosen from the book id.
-  const BINDINGS = [
-    ['#1F3A2E', '#2D5242', '#F1E9D2', '#C9A45C'], ['#5A1E22', '#7B2C30', '#F3E6D3', '#E0B66B'],
-    ['#1B2A44', '#2B3E60', '#EDE6D6', '#D8B36A'], ['#A87A24', '#C89A3E', '#2A1F10', '#2A1F10'],
-    ['#3B2340', '#573259', '#F0E4EC', '#D9A7C7'], ['#164A4F', '#23686D', '#E8F0EC', '#F2C879'],
-    ['#2E3238', '#454B54', '#ECEAE4', '#B9C2CC'], ['#E6DDC8', '#F3ECDC', '#2B2620', '#9A5B08'],
-  ];
+  // A book without an uploaded image gets a generated cover: one of seven recipes (styles.css .cv-*), chosen from a
+  // hash of its title so it stays the same, with the author at the top, the title at the bottom and a footer.
+  // An uploaded cover is shown exactly as uploaded, with nothing drawn over it.
+  const RECIPES = ['amber', 'orb', 'rings', 'lilac', 'moss', 'cloud', 'mono'];
+  function recipeOf(title) { let h = 2166136261; for (const c of String(title || '')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return RECIPES[h % RECIPES.length]; }
   function coverHTML(b, cls) {
     if (b.cover) return `<div class="cover img ${cls || ''}"><img src="${b.cover}" alt="" draggable="false"></div>`;
-    let h = 0; for (const c of String(b.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    const [c1, c2, fg, ac] = BINDINGS[h % BINDINGS.length];
-    return `<div class="cover gen ${cls || ''}" style="--c1:${c1};--c2:${c2};--fg:${fg};--ac:${ac}"><div class="g">` +
-      `<div class="g-top">${esc(b.author || 'Codeshape')}</div><div class="g-title">${esc(b.title)}</div><div class="g-rule"></div>` +
-      `<div class="g-foot">${esc(b.part || '')}</div></div></div>`;
+    const t = String(b.title || 'Untitled'), longest = Math.max(...t.split(/\s+/).map((w) => w.length));
+    const size = t.length > 34 || longest > 11 ? ' xs' : t.length > 16 || longest > 8 ? ' s' : '';
+    const n = b.chapters || 0;
+    return `<div class="cover gen cv-${recipeOf(t)} ${cls || ''}"><div class="bg"></div><div class="g">` +
+      `<div class="gk">${esc(b.author || 'Codeshape')}</div><div class="gt g-title${size}">${esc(t)}</div>` +
+      `<div class="gf"><span>${esc(b.part || (n ? `${n} ch.` : ''))}</span><span>${b.words ? Math.max(1, Math.round(b.words / 1000)) + 'k' : ''}</span></div></div></div>`;
   }
   // Square-ish photos and screenshots are centre-cropped to a 2:3 cover and scaled down (kept small in storage).
   function fileToCover(file) {
@@ -1103,6 +1190,12 @@
     const mins = fmtMin(b.words * (1 - p) / wpm());
     return p > 0 ? `${Math.round(p * 100)}% · ${mins} left` : `New · ${mins}`;
   }
+  // The hero's figures: a big percentage and the time left.
+  function heroProg(b, p) {
+    if (p >= 0.98) return '<b>Finished</b><em></em>';
+    const mins = fmtMin(b.words * (1 - p) / wpm());
+    return p > 0 ? `<b>${Math.round(p * 100)}<i>%</i></b><em>${mins} left</em>` : `<b>New</b><em>${mins}</em>`;
+  }
 
   /* ---- Library sheet ---- */
   let libBooks = [];
@@ -1126,28 +1219,38 @@
       libBooks = all;
       const cur = state.rec && all.find((b) => b.id === state.rec.id);
       const n = all.length;
-      $('libSub').textContent = n ? `${n} book${n === 1 ? '' : 's'} · ${Math.round(all.reduce((a, b) => a + (b.words || 0), 0) / wpm() / 60 * 10) / 10 || '<0.1'} h of reading` : 'No books yet';
+      const hours = Math.round(all.reduce((a, b) => a + (b.words || 0), 0) / wpm() / 60 * 10) / 10;
+      const started = all.filter((b) => { const p = progressOf(b); return p > 0 && p < 0.98; }).length;
+      $('libKick').textContent = n ? `Library · ${nn(n)} book${n === 1 ? '' : 's'}` : 'Library';
+      $('libSub').textContent = n ? [started ? `${started} in progress` : '', `${hours || '<0.1'} h of reading`].filter(Boolean).join(' · ') : 'No books yet';
 
       if (cur) {
         const p = progressOf(cur);
         const ci = state.book ? Math.max(0, lastAbove(state.chapters, readLine() + 40)) : 0;
         const nch = state.book ? state.book.chapters.length : cur.chapters;
-        // The cover is shown big, over a blurred, enlarged copy of itself that tints the card.
+        // An inverse card: the cover big, its colour bleeding into the card behind it.
         $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}"><div class="hero-bg" aria-hidden="true">${coverHTML(cur)}</div>${coverHTML(cur, 'lg')}<div class="hero-i">` +
-          `<div class="hero-k">Continue reading</div><div class="hero-t">${esc(cur.title)}</div>` +
+          `<div class="hero-k"><b>Continue</b>${nch > 1 ? ` · Chapter ${ci + 1} of ${nch}` : ''}</div><div class="hero-t">${esc(cur.title)}</div>` +
           (cur.author ? `<div class="hero-a">${esc(cur.author)}</div>` : '') +
-          `<div class="hero-p"><div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div><span>${progressLine(cur, p)}</span></div>` +
-          `<div class="hero-c">Chapter ${ci + 1} of ${nch}</div></div>` +
+          `<div class="hero-p"><span>${heroProg(cur, p)}</span><div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div></div></div>` +
           `<button class="more" data-more="${cur.id}" aria-label="Options for ${esc(cur.title)}">${MORE}</button></div>`;
       } else $('libHero').innerHTML = '';
 
+      // Up next: books not started yet, as covers.
+      const fresh = all.filter((b) => (!cur || b.id !== cur.id) && progressOf(b) === 0);
+      $('libNext').innerHTML = fresh.length ? `<div class="libh"><span>Up next</span><span class="kick">${nn(fresh.length)}</span></div><div class="nextrow">` +
+        fresh.map((b) => `<div class="nx" data-open="${b.id}" role="button" tabindex="0" aria-label="Open ${esc(b.title)}">${coverHTML(b)}<div class="nx-t">${esc(b.title)}</div><div class="nx-m">${esc(progressLine(b, 0))}</div></div>`).join('') + '</div>' : '';
+
       $('libAllH').hidden = !n;
+      $('libCount').textContent = nn(n);
       $('libList').innerHTML = all.map((b) => {
-        const p = progressOf(b);
-        return `<li class="tile${cur && b.id === cur.id ? ' cur' : ''}" data-open="${b.id}">` +
-          `<div class="tile-c">${coverHTML(b)}${p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : ''}</div>` +
+        const p = progressOf(b), isCur = cur && b.id === cur.id;
+        return `<li class="tile${isCur ? ' cur' : ''}" data-open="${b.id}">` +
+          `<div class="tile-c">${coverHTML(b, 'xs')}</div><div class="tile-i">` +
           `<div class="tile-t">${esc(b.title)}</div>` +
-          `<div class="tile-m"><span>${cur && b.id === cur.id ? 'Reading' : progressLine(b, p)}</span><button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></div></li>`;
+          `<div class="tile-m"><span>${esc(b.author || (b.chapters ? `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}` : ''))}</span><span class="st">${isCur ? 'Reading · ' + Math.round(p * 100) + '%' : progressLine(b, p)}</span></div>` +
+          (p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : '') +
+          `</div><button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></li>`;
       }).join('') + `<li class="addrow" id="tileAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a book</li>`;
       $('libSample').hidden = all.some((b) => b.id === 'sample');
       $('libNote').textContent = idb ? 'Books and covers are stored on this device and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';

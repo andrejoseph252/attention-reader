@@ -11,7 +11,7 @@
   'use strict';
 
   // Muted colours that sit behind text on all four skins (the mark backgrounds are per skin in styles.css).
-  const COLORS = [['yellow', 'Yellow', '#E3B53B'], ['green', 'Green', '#58B27A'], ['blue', 'Blue', '#5A97EA'], ['pink', 'Pink', '#E8789F'], ['purple', 'Purple', '#9F86E8']];
+  const COLORS = [['yellow', 'Yellow', '#E9B949'], ['green', 'Green', '#5DBB86'], ['blue', 'Blue', '#6A9BF0'], ['pink', 'Pink', '#EE7FA6'], ['purple', 'Purple', '#A68BF0']];
   const colorName = (c) => (COLORS.find((x) => x[0] === c) || [, ''])[1];
   const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14v10.5l-5 4.5H5z"/><path d="M14 19.5V15h5"/></svg>';
   const SKIP = '.pn, .nm';
