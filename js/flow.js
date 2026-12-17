@@ -9,7 +9,7 @@
   'use strict';
   const CS = window.CS, A = CS.app, $ = (id) => document.getElementById(id);
   const body = document.body, scroller = A.scroller;
-  const DEF = { wpm: 260, chunk: 'word', ahead: 'hidden', dim: true, pauses: true };
+  const DEF = { wpm: 260, chunk: 'word', ahead: 'hidden', dim: true, pauses: true, fade: false };
   const F = Object.assign({}, DEF, CS.kv.get('cs:flow', {}));
   F.wpm = Math.max(80, Math.min(900, +F.wpm || DEF.wpm));
   const saveF = () => CS.kv.set('cs:flow', F);
@@ -176,7 +176,7 @@
     unsplit(curEl); curEl = null;
     for (const it of items) it.el.classList.remove('fl-future', 'fl-read', 'fl-cur');
     items = [];
-    body.classList.remove('flow', 'fl-on', 'fl-playing', 'fl-faint', 'fl-dim');
+    body.classList.remove('flow', 'fl-on', 'fl-playing', 'fl-faint', 'fl-dim', 'fl-fade');
     $('flowbar').hidden = true; $('flowopts').hidden = true;
     A.setChrome(true);
     A.savePosNow();
@@ -195,6 +195,7 @@
   function applyAhead() {
     body.classList.toggle('fl-faint', F.ahead === 'faint');
     body.classList.toggle('fl-dim', !!F.dim);
+    body.classList.toggle('fl-fade', !!F.fade);
   }
 
   /* ---- Controls ---- */
@@ -218,6 +219,7 @@
     $('flowopts').innerHTML = '<div class="flo-h">Flow</div>' +
       '<div class="flo-l">Appears</div>' + seg('chunk', [['word', 'Word by word'], ['few', 'A few words'], ['clause', 'By clause']]) +
       '<div class="flo-l">Text ahead</div>' + seg('ahead', [['hidden', 'Hidden'], ['faint', 'Faint']]) +
+      sw('fade', 'Fade words in', 'Off: words just appear') +
       sw('dim', 'Soften what\'s read', 'Earlier text stays, a little dimmer') +
       sw('pauses', 'Natural pauses', 'Rest a beat at commas, sentence ends and new thoughts');
   }

@@ -754,12 +754,13 @@ body.dragging #dropzone { display: grid; }
 .flow.fl-faint .cl.fl-future, .flow.fl-faint :is(h1, h2, h3, h4, h5, h6, hr, pre, .chapnav, .book-head).fl-future { opacity: .16; }
 .flow.fl-faint blockquote.fl-future { border-left-color: color-mix(in srgb, var(--rail) 30%, transparent); }
 .flow.fl-faint .inset.fl-future { background: transparent; box-shadow: none; border-color: color-mix(in srgb, var(--line) 40%, transparent); }
-/* The clause being read: words fade in as they come. */
+/* The clause being read: words appear as they come (fading in with the "Fade words in" option). */
 .flow .cl.fl-cur .fw { opacity: 0; }
 .flow.fl-faint .cl.fl-cur .fw { opacity: .16; }
-.flow .cl.fl-cur .fw.in { animation: fl-in .26s ease-out forwards; }
+.flow .cl.fl-cur .fw.in { opacity: 1; }
+.flow.fl-fade .cl.fl-cur .fw.in { opacity: 0; animation: fl-in .26s ease-out forwards; }
 @keyframes fl-in { from { opacity: 0; } to { opacity: 1; } }
-.flow.fl-faint .cl.fl-cur .fw.in { animation-name: fl-in-faint; }
+.flow.fl-fade.fl-faint .cl.fl-cur .fw.in { animation-name: fl-in-faint; }
 @keyframes fl-in-faint { from { opacity: .16; } to { opacity: 1; } }
 /* Behind the reader: still there to glance back at, a little softer. */
 .flow.fl-dim .cl.fl-read { opacity: .58; transition: opacity .8s ease; }
