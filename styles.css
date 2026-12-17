@@ -805,3 +805,32 @@ body.dragging #dropzone { display: grid; }
 .flsw small { display: block; font-size: 13px; color: var(--dim); margin-top: 2px; }
 .flsw input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
 @media (prefers-reduced-motion: reduce) { .flow .cl.fl-cur .fw.in { animation-duration: .01s; } }
+
+/* Flow: while playing, the text is a speed stick (drag up = faster, down = slower), so the page doesn't scroll under
+   the thumb; paused, it scrolls as usual. */
+.flow.fl-playing #reader { touch-action: none; }
+#flstick {
+  position: fixed; z-index: 60; width: 54px; height: 148px; pointer-events: none;
+  transform: translate(-50%, -50%) scale(.9); opacity: 0; transition: opacity .15s, transform .15s;
+  border-radius: 27px; background: rgba(20, 20, 22, .55); border: 1px solid rgba(255, 255, 255, .22);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+#flstick.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#flstick i {
+  position: absolute; left: 50%; transform: translateX(-50%); font: 600 17px/1 -apple-system, system-ui, sans-serif;
+  font-style: normal; color: rgba(255, 255, 255, .45); transition: color .12s;
+}
+#flstick .fls-up { top: 9px; }
+#flstick .fls-dn { bottom: 9px; }
+#flstick.up .fls-up, #flstick.dn .fls-dn { color: var(--accent, #f5b041); }
+#flstick .fls-k {
+  position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; border-radius: 50%;
+  background: var(--accent, #f5b041); box-shadow: 0 2px 8px rgba(0, 0, 0, .35), inset 0 -3px 0 rgba(0, 0, 0, .12);
+  transform: translate(-50%, -50%);
+}
+#flstick .fls-w {
+  position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); white-space: nowrap;
+  font: 600 15px/1 -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff;
+  padding: 7px 10px; border-radius: 10px; background: rgba(20, 20, 22, .72);
+}
+#flstick.lft .fls-w { left: auto; right: calc(100% + 10px); }

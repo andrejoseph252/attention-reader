@@ -168,6 +168,7 @@
     requestAnimationFrame(() => body.classList.add('fl-on'));
     updateSpeed();
     setPlaying(true);
+    if (!F.hinted) { F.hinted = true; saveF(); A.toast('Tap to pause \u00b7 drag up or down to change speed', '', null, 4200); }
   }
   function stop() {
     if (!active) return;
@@ -256,21 +257,77 @@
     opts.addEventListener('change', (e) => { const k = e.target.dataset.fk; if (!k) return; F[k] = e.target.checked; saveF(); applyAhead(); });
   }
 
-  /* ---- Gestures: tap the text = pause / play; a scroll by hand = pause ---- */
-  let touch = null;
-  scroller.addEventListener('pointerdown', (e) => { if (active) touch = { x: e.clientX, y: e.clientY, moved: false }; }, true);
-  scroller.addEventListener('pointermove', (e) => {
-    if (touch && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 10) { touch.moved = true; if (playing) setPlaying(false); }
+  /* ---- Gestures ----
+     Tap the text: pause / play.
+     While playing, drag anywhere: a speed stick, like a game's thumbstick. A track appears where the thumb went down
+     and the knob follows it up or down. It sets how fast the speed changes, not the speed itself: hold it up and the
+     speed keeps climbing, let it back to the middle and it holds. A dead zone and a soft (squared) curve give it some
+     tension, so small wobbles do nothing; past the end of the track the knob just holds at full.
+     While paused, a drag scrolls as usual (to look back). */
+  const STICK = { r: 55, dead: 11, rate: 150, min: 80, max: 900 }; // px, px, wpm per second at full tilt
+  let touch = null, stickEl = null;
+  function stickUI() {
+    if (stickEl) return stickEl;
+    stickEl = document.createElement('div'); stickEl.id = 'flstick'; stickEl.setAttribute('aria-hidden', 'true');
+    stickEl.innerHTML = '<i class="fls-up">+</i><i class="fls-dn">−</i><b class="fls-k"></b><span class="fls-w"></span>';
+    document.body.appendChild(stickEl); return stickEl;
+  }
+  function stickTilt(t) { // -1 (full down, slower) .. 1 (full up, faster), after the dead zone and curve
+    const dy = Math.max(-STICK.r, Math.min(STICK.r, t.y - t.cy)), len = Math.abs(dy);
+    t.ky = dy;
+    if (len < STICK.dead) return 0;
+    const m = (len - STICK.dead) / (STICK.r - STICK.dead);
+    return -Math.sign(dy) * m * m;
+  }
+  function stickDraw(t) {
+    const el = stickUI();
+    el.style.left = t.cx + 'px'; el.style.top = t.cy + 'px';
+    el.querySelector('.fls-k').style.transform = `translate(-50%, calc(-50% + ${t.ky}px))`;
+    el.querySelector('.fls-w').textContent = Math.round(t.wpm / 5) * 5 + ' wpm';
+    el.classList.toggle('lft', t.cx > innerWidth - 150); el.classList.toggle('up', t.tilt > 0); el.classList.toggle('dn', t.tilt < 0);
+  }
+  function stickTick(now) {
+    const t = touch; if (!t || !t.stick) return;
+    const dt = Math.min(0.05, (now - t.last) / 1000); t.last = now;
+    t.tilt = stickTilt(t);
+    t.wpm = Math.max(STICK.min, Math.min(STICK.max, t.wpm + t.tilt * STICK.rate * dt));
+    const w = Math.round(t.wpm / 5) * 5;
+    if (w !== F.wpm) { F.wpm = w; updateSpeed(); }
+    stickDraw(t);
+    requestAnimationFrame(stickTick);
+  }
+  function stickEnd() {
+    if (stickEl) stickEl.classList.remove('on');
+    saveF();
+  }
+  scroller.addEventListener('pointerdown', (e) => {
+    if (!active) return;
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, stick: false };
   }, true);
-  scroller.addEventListener('pointerup', (e) => {
+  scroller.addEventListener('pointermove', (e) => {
+    const t = touch; if (!t || e.pointerId !== t.id) return;
+    t.x = e.clientX; t.y = e.clientY;
+    if (t.moved || Math.hypot(t.x - t.x0, t.y - t.y0) <= 10) return;
+    t.moved = true;
+    if (!playing) return; // paused: an ordinary scroll
+    // Playing: this drag is the speed stick. The track is centred where the thumb went down.
+    t.stick = true; t.cx = t.x0; t.cy = t.y0; t.wpm = F.wpm; t.tilt = 0; t.ky = 0; t.last = performance.now();
+    try { scroller.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ }
+    stickDraw(t); stickUI().classList.add('on');
+    requestAnimationFrame(stickTick);
+  }, true);
+  const lift = (e) => {
     if (!active) return;
     const t = touch; touch = null;
     e.stopPropagation(); // the reader's own taps (bars, page turns, pins) are off while flowing
-    if (!t || t.moved) return;
+    if (t && t.stick) { stickEnd(); return; }
+    if (e.type !== 'pointerup' || !t || t.moved) return;
     if (!$('flowopts').hidden) { $('flowopts').hidden = true; return; }
     if (e.target.closest('a, button, input')) return;
     setPlaying(!playing);
-  }, true);
+  };
+  scroller.addEventListener('pointerup', lift, true);
+  scroller.addEventListener('pointercancel', lift, true);
   scroller.addEventListener('wheel', () => { if (playing && Date.now() - ours > 200) setPlaying(false); }, { passive: true });
   addEventListener('keydown', (e) => {
     if (!active || e.target.closest('input, textarea')) return;
