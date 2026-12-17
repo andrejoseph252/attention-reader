@@ -152,6 +152,7 @@
     $('flPlay').setAttribute('aria-label', playing ? 'Pause' : 'Play');
     A.setChrome(!playing); // the header (place, progress) comes back while paused
     if (playing) { follow = true; kick(); timer = setTimeout(step, 250); }
+    else { follow = false; if (raf) { cancelAnimationFrame(raf); raf = 0; } } // paused: the page is yours, nothing pulls it
     A.wakePoke && A.wakePoke();
   }
   function start() {
@@ -327,6 +328,14 @@
     setPlaying(!playing);
   };
   scroller.addEventListener('pointerup', lift, true);
+  // While playing (or while the stick is held) a drag must not scroll the page: cancel the touch's moves. Decided per
+  // touch at its start, so a touch begun while paused always scrolls normally. (Not CSS touch-action: see styles.css.)
+  let holdTouch = false;
+  scroller.addEventListener('touchstart', () => { holdTouch = active && playing; }, { passive: true, capture: true });
+  scroller.addEventListener('touchmove', (e) => {
+    if (holdTouch || (touch && touch.stick)) { if (e.cancelable) e.preventDefault(); }
+  }, { passive: false, capture: true });
+  scroller.addEventListener('touchend', () => { holdTouch = false; }, { passive: true, capture: true });
   scroller.addEventListener('pointercancel', lift, true);
   scroller.addEventListener('wheel', () => { if (playing && Date.now() - ours > 200) setPlaying(false); }, { passive: true });
   addEventListener('keydown', (e) => {

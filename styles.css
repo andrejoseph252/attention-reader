@@ -806,9 +806,9 @@ body.dragging #dropzone { display: grid; }
 .flsw input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
 @media (prefers-reduced-motion: reduce) { .flow .cl.fl-cur .fw.in { animation-duration: .01s; } }
 
-/* Flow: while playing, the text is a speed stick (drag up = faster, down = slower), so the page doesn't scroll under
-   the thumb; paused, it scrolls as usual. */
-.flow.fl-playing #reader { touch-action: none; }
+/* Flow: while playing, the text is a speed stick (drag up = faster, down = slower). The page is kept from scrolling
+   under the thumb by flow.js cancelling touchmove, not by touch-action: iOS Safari keeps a scroller's touch-action
+   after it changes back, which left the page unable to scroll when paused. */
 #flstick {
   position: fixed; z-index: 60; width: 54px; height: 148px; pointer-events: none;
   transform: translate(-50%, -50%) scale(.9); opacity: 0; transition: opacity .15s, transform .15s;
