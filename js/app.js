@@ -352,6 +352,7 @@
     return edit;
   }
   function openBook(rec, edit) {
+    if (CS.flow && CS.flow.active) CS.flow.stop();
     if (!rec) return showEmpty();
     if (!edit) edit = parserUpgrade(rec) || undefined;
     const book = CS.parse(rec.md, rec.filename);
@@ -1714,7 +1715,7 @@
     document.body.classList.add('sheet-open');
     document.body.dataset.sheet = id;
     $('sheet-' + id).classList.add('open');
-    document.querySelectorAll('#pill button').forEach((b) => { b.classList.toggle('on', b.dataset.sheet === id); b.setAttribute('aria-expanded', b.dataset.sheet === id); });
+    document.querySelectorAll('#pill button[data-sheet]').forEach((b) => { b.classList.toggle('on', b.dataset.sheet === id); b.setAttribute('aria-expanded', b.dataset.sheet === id); });
     if (id === 'search') { $('q').focus(); $('q').select(); }
     if (id === 'toc') requestAnimationFrame(() => { const c = $('tocBody').querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' }); });
   }
@@ -1727,10 +1728,10 @@
     openId = null;
     document.body.classList.remove('sheet-open');
     delete document.body.dataset.sheet;
-    document.querySelectorAll('#pill button').forEach((b) => { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); });
+    document.querySelectorAll('#pill button[data-sheet]').forEach((b) => { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); });
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
-  document.querySelectorAll('#pill button').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
+  document.querySelectorAll('#pill button[data-sheet]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
   $('where').onclick = () => openSheet('toc');
   $('scrim').addEventListener('click', () => closeSheet());
   addEventListener('keydown', (e) => {
@@ -1838,6 +1839,9 @@
       openBook(all.find((b) => b.id === last) || all.find((b) => b.id === 'sample') || all[0]);
     })
     .catch((err) => { console.warn(err); openBook({ id: 'sample', md: CS.SAMPLE, filename: '' }); });
+
+  // For js/flow.js (loaded after this file).
+  CS.app = { scroller, state, topClause, setChrome, closeSheet, toast, savePosNow, wakePoke };
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) {
     // updateViaCache 'none': always fetch a fresh sw.js. Also check for a new one whenever the app comes back to the front.

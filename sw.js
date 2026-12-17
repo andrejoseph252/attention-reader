@@ -3,7 +3,7 @@
  * refresh always shows the latest deploy. The cached copy is used only when offline or when the
  * network is very slow. No version bump is needed for updates to appear. */
 const CACHE = 'codeshape';
-const SHELL = ['./', 'index.html', 'styles.css', 'js/parser.js', 'js/store.js', 'js/sample.js', 'js/marks.js', 'js/mdedit.js', 'js/app.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const SHELL = ['./', 'index.html', 'styles.css', 'js/parser.js', 'js/store.js', 'js/sample.js', 'js/marks.js', 'js/mdedit.js', 'js/app.js', 'js/flow.js', 'manifest.json', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const SLOW_MS = 4000;
 
 self.addEventListener('install', (e) => {

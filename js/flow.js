@@ -1,0 +1,286 @@
+/* Flow reading: the book types itself out from where you are, at a pace you set.
+ *
+ * Text already read stays on the page (optionally a little dimmed); the clause being read appears a
+ * word, a few words or a whole clause at a time; what comes after is hidden (or faint), while keeping
+ * its place so nothing jumps. The page follows gently so the newest words stay at eye level.
+ * Tap the text to pause / play; scrolling by hand pauses. Settings are kept in localStorage 'cs:flow'.
+ */
+(function () {
+  'use strict';
+  const CS = window.CS, A = CS.app, $ = (id) => document.getElementById(id);
+  const body = document.body, scroller = A.scroller;
+  const DEF = { wpm: 260, chunk: 'word', ahead: 'hidden', dim: true, pauses: true };
+  const F = Object.assign({}, DEF, CS.kv.get('cs:flow', {}));
+  F.wpm = Math.max(80, Math.min(900, +F.wpm || DEF.wpm));
+  const saveF = () => CS.kv.set('cs:flow', F);
+
+  // Everything in the book that can be hidden, with the number of the first clause at or after it:
+  // an element is shown once reading reaches that clause.
+  const SEL = '.book-head, .chapter > h1, h2, h3, h4, h5, h6, hr, pre, .chapnav, .tg, blockquote, .inset, .cl';
+  let items = [], cur = -1, words = [], wpos = 0, timer = null, playing = false, active = false;
+  let follow = false, raf = 0, curEl = null;
+
+  function index() {
+    items = [];
+    const pending = [];
+    for (const el of document.querySelectorAll('#book ' + SEL.split(', ').join(', #book '))) {
+      if (el.classList.contains('cl')) {
+        const i = +el.dataset.i;
+        for (const p of pending) items.push({ el: p, f: i });
+        pending.length = 0;
+        items.push({ el, f: i });
+      } else pending.push(el);
+    }
+    const n = A.state.clauses.length;
+    for (const p of pending) items.push({ el: p, f: n });
+  }
+  function applyVisibility() {
+    for (const it of items) {
+      it.el.classList.toggle('fl-future', it.f > cur);
+      it.el.classList.toggle('fl-read', it.el.classList.contains('cl') && it.f < cur);
+    }
+  }
+  function showUpTo(i) { // cheap step forward: only items whose first clause is i change
+    for (const it of items) if (it.f === i) it.el.classList.remove('fl-future');
+    const prev = A.state.clauses[i - 1]; if (prev) prev.classList.add('fl-read');
+  }
+
+  /* ---- Splitting the current clause into words (undone as soon as the clause is complete) ---- */
+  function split(cl) {
+    const walker = document.createTreeWalker(cl, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement.closest('.pn, .nm, .note-mark, button') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const nodes = []; let n; while ((n = walker.nextNode())) nodes.push(n);
+    const out = [];
+    for (const t of nodes) {
+      const parts = t.data.split(/(\s+)/);
+      if (parts.length === 1 && !parts[0]) continue;
+      const frag = document.createDocumentFragment();
+      for (const part of parts) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); continue; }
+        const s = document.createElement('span'); s.className = 'fw'; s.textContent = part;
+        frag.appendChild(s); out.push(s);
+      }
+      t.parentNode.replaceChild(frag, t);
+    }
+    return out;
+  }
+  function unsplit(cl) {
+    if (!cl) return;
+    for (const s of cl.querySelectorAll('span.fw')) s.replaceWith(document.createTextNode(s.textContent));
+    cl.normalize();
+    cl.classList.remove('fl-cur');
+  }
+
+  /* ---- Timing ---- */
+  const chunkSize = () => (F.chunk === 'few' ? 3 : F.chunk === 'clause' ? Infinity : 1);
+  function delayFor(chunk, endOfClause, cl) {
+    const base = 60000 / F.wpm;
+    let ms = base * Math.max(1, chunk.length);
+    if (F.pauses) {
+      const last = chunk[chunk.length - 1].textContent;
+      if (/[.!?…]["”’)\]]*$/.test(last)) ms += base * 1.2;
+      else if (/[,;:—–]["”’)\]]*$/.test(last)) ms += base * 0.5;
+      if (endOfClause) {
+        ms += base * 0.4;
+        const next = A.state.clauses[+cl.dataset.i + 1];
+        if (next && next.closest('.tg') !== cl.closest('.tg')) ms += base * 1.4; // end of a thought group
+        if (next && next.closest('.chapter') !== cl.closest('.chapter')) ms += base * 3;
+      }
+    }
+    return ms;
+  }
+
+  function startClause(i) {
+    unsplit(curEl);
+    cur = i; curEl = A.state.clauses[i];
+    if (!curEl) { finish(); return false; }
+    showUpTo(i);
+    curEl.classList.add('fl-cur');
+    words = split(curEl); wpos = 0;
+    return true;
+  }
+  function step() {
+    timer = null;
+    if (!playing) return;
+    if (wpos >= words.length) {
+      if (!startClause(cur + 1)) return;
+      if (!words.length) { timer = setTimeout(step, 60000 / F.wpm); return; }
+    }
+    const chunk = words.slice(wpos, wpos + chunkSize());
+    wpos += chunk.length;
+    chunk.forEach((w, k) => { w.style.animationDelay = (k * 40) + 'ms'; w.classList.add('in'); });
+    const done = wpos >= words.length;
+    follow = true; kick();
+    timer = setTimeout(() => {
+      if (done) { unsplit(curEl); curEl.classList.add('fl-read'); }
+      step();
+    }, delayFor(chunk, done, curEl));
+  }
+
+  /* ---- Keeping the newest words at eye level (eased, one frame at a time) ---- */
+  function target() {
+    const w = words[Math.max(0, wpos - 1)] || curEl; if (!w) return null;
+    const r = w.getBoundingClientRect();
+    const eye = scroller.clientHeight * 0.42;
+    return scroller.scrollTop + (r.bottom - eye);
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  let ours = 0;
+  function tick() {
+    raf = 0;
+    if (!follow || !active) return;
+    const t = target(); if (t == null) return;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    const goal = Math.max(0, Math.min(max, t));
+    const d = goal - scroller.scrollTop;
+    if (d > 0.5) { // only ever moves forward: earlier text scrolls up and away, gently
+      A.state.progScrollUntil = Date.now() + 400;
+      ours = Date.now();
+      scroller.scrollTop += Math.max(0.6, d * 0.12);
+      kick();
+    }
+  }
+
+  /* ---- Play / pause / start / stop ---- */
+  function setPlaying(on) {
+    playing = on && active;
+    clearTimeout(timer); timer = null;
+    body.classList.toggle('fl-playing', playing);
+    $('flPlay').innerHTML = playing ? ICON.pause : ICON.play;
+    $('flPlay').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    A.setChrome(!playing); // the header (place, progress) comes back while paused
+    if (playing) { follow = true; kick(); timer = setTimeout(step, 250); }
+    A.wakePoke && A.wakePoke();
+  }
+  function start() {
+    if (!A.state.book || active) return;
+    if (document.body.classList.contains('sheet-open')) A.closeSheet(true);
+    active = true;
+    body.classList.add('flow');
+    applyAhead();
+    index();
+    let i = A.topClause(); if (i < 0) i = 0;
+    cur = i; applyVisibility();
+    startClause(i);
+    $('flowbar').hidden = false;
+    requestAnimationFrame(() => body.classList.add('fl-on'));
+    updateSpeed();
+    setPlaying(true);
+  }
+  function stop() {
+    if (!active) return;
+    setPlaying(false);
+    active = false; follow = false;
+    unsplit(curEl); curEl = null;
+    for (const it of items) it.el.classList.remove('fl-future', 'fl-read', 'fl-cur');
+    items = [];
+    body.classList.remove('flow', 'fl-on', 'fl-playing', 'fl-faint', 'fl-dim');
+    $('flowbar').hidden = true; $('flowopts').hidden = true;
+    A.setChrome(true);
+    A.savePosNow();
+  }
+  function finish() { setPlaying(false); A.toast('End of the book'); }
+  function back() { // back to the start of this clause, or the previous one if it had barely begun
+    if (!active) return;
+    const was = playing; setPlaying(false);
+    const to = wpos <= 2 && cur > 0 ? cur - 1 : cur;
+    unsplit(curEl); curEl = null;
+    cur = to; applyVisibility(); startClause(to);
+    const r = A.state.clauses[to].getBoundingClientRect();
+    scroller.scrollTop += r.top - scroller.clientHeight * 0.36;
+    if (was) setPlaying(true);
+  }
+  function applyAhead() {
+    body.classList.toggle('fl-faint', F.ahead === 'faint');
+    body.classList.toggle('fl-dim', !!F.dim);
+  }
+
+  /* ---- Controls ---- */
+  const ICON = {
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><path d="M8 5.5h2.8v13H8zM13.2 5.5H16v13h-2.8z" fill="currentColor" stroke="none"/></svg>',
+  };
+  const STEPS = [120, 150, 180, 210, 240, 260, 280, 300, 330, 360, 400, 450, 500, 560, 620, 700, 800];
+  function updateSpeed() { $('flWpm').textContent = F.wpm; }
+  function speed(dir) {
+    const k = STEPS.findIndex((s) => s >= F.wpm);
+    const at = k < 0 ? STEPS.length - 1 : (STEPS[k] === F.wpm ? k : (dir > 0 ? k - 1 : k));
+    F.wpm = STEPS[Math.max(0, Math.min(STEPS.length - 1, at + dir))];
+    saveF(); updateSpeed();
+  }
+  function buildOpts() {
+    const seg = (key, opts) => `<div class="seg" data-fk="${key}" role="radiogroup">` + opts.map(([v, t]) =>
+      `<button type="button" role="radio" data-v="${v}" aria-checked="${F[key] === v}" class="${F[key] === v ? 'on' : ''}">${t}</button>`).join('') + '</div>';
+    const sw = (key, label, note) => `<label class="flsw"><span><b>${label}</b><small>${note}</small></span>` +
+      `<input type="checkbox" data-fk="${key}" ${F[key] ? 'checked' : ''}></label>`;
+    $('flowopts').innerHTML = '<div class="flo-h">Flow</div>' +
+      '<div class="flo-l">Appears</div>' + seg('chunk', [['word', 'Word by word'], ['few', 'A few words'], ['clause', 'By clause']]) +
+      '<div class="flo-l">Text ahead</div>' + seg('ahead', [['hidden', 'Hidden'], ['faint', 'Faint']]) +
+      sw('dim', 'Soften what\'s read', 'Earlier text stays, a little dimmer') +
+      sw('pauses', 'Natural pauses', 'Rest a beat at commas, sentence ends and new thoughts');
+  }
+  function build() {
+    const bar = document.createElement('div');
+    bar.id = 'flowbar'; bar.hidden = true; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Flow reading');
+    bar.innerHTML =
+      '<button id="flBack" aria-label="Back to the start of the clause"><svg viewBox="0 0 24 24"><path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/></svg></button>' +
+      '<button id="flPlay" class="play" aria-label="Pause"></button>' +
+      '<div class="flspd"><button id="flSlower" aria-label="Slower"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>' +
+      '<div class="flw"><b id="flWpm"></b><small>wpm</small></div>' +
+      '<button id="flFaster" aria-label="Faster"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button></div>' +
+      '<button id="flOpts" aria-label="Flow options" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>' +
+      '<button id="flExit" aria-label="Stop flow reading"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+    document.body.appendChild(bar);
+    const opts = document.createElement('div');
+    opts.id = 'flowopts'; opts.hidden = true;
+    document.body.appendChild(opts);
+
+    $('flPlay').onclick = () => setPlaying(!playing);
+    $('flBack').onclick = back;
+    $('flSlower').onclick = () => speed(-1);
+    $('flFaster').onclick = () => speed(1);
+    $('flExit').onclick = stop;
+    $('flOpts').onclick = () => {
+      const open = $('flowopts').hidden;
+      if (open) buildOpts();
+      $('flowopts').hidden = !open; $('flOpts').setAttribute('aria-expanded', String(open));
+    };
+    opts.addEventListener('click', (e) => {
+      const b = e.target.closest('.seg button'); if (!b) return;
+      const key = b.parentElement.dataset.fk; F[key] = b.dataset.v; saveF(); buildOpts(); applyAhead();
+    });
+    opts.addEventListener('change', (e) => { const k = e.target.dataset.fk; if (!k) return; F[k] = e.target.checked; saveF(); applyAhead(); });
+  }
+
+  /* ---- Gestures: tap the text = pause / play; a scroll by hand = pause ---- */
+  let touch = null;
+  scroller.addEventListener('pointerdown', (e) => { if (active) touch = { x: e.clientX, y: e.clientY, moved: false }; }, true);
+  scroller.addEventListener('pointermove', (e) => {
+    if (touch && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 10) { touch.moved = true; if (playing) setPlaying(false); }
+  }, true);
+  scroller.addEventListener('pointerup', (e) => {
+    if (!active) return;
+    const t = touch; touch = null;
+    e.stopPropagation(); // the reader's own taps (bars, page turns, pins) are off while flowing
+    if (!t || t.moved) return;
+    if (!$('flowopts').hidden) { $('flowopts').hidden = true; return; }
+    if (e.target.closest('a, button, input')) return;
+    setPlaying(!playing);
+  }, true);
+  scroller.addEventListener('wheel', () => { if (playing && Date.now() - ours > 200) setPlaying(false); }, { passive: true });
+  addEventListener('keydown', (e) => {
+    if (!active || e.target.closest('input, textarea')) return;
+    if (e.key === ' ' || e.key === 'k') { e.preventDefault(); e.stopPropagation(); setPlaying(!playing); }
+    else if (e.key === 'Escape') { e.stopPropagation(); stop(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); back(); }
+    else if (e.key === 'ArrowUp' || e.key === '+' || e.key === '=') { e.preventDefault(); e.stopPropagation(); speed(1); }
+    else if (e.key === 'ArrowDown' || e.key === '-') { e.preventDefault(); e.stopPropagation(); speed(-1); }
+  }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && playing) setPlaying(false); });
+
+  build();
+  $('btnFlow').addEventListener('click', start);
+  CS.flow = { start, stop, get active() { return active; }, get playing() { return playing; }, settings: F, _cur: () => cur };
+})();

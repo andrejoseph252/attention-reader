@@ -746,3 +746,61 @@ body.dragging #dropzone { display: grid; }
 }
 .inset .tg:last-child { margin-bottom: 14px; }
 [data-mode="prose"] .inset { padding-bottom: 2px; }
+
+/* ---------- Flow reading (js/flow.js) ---------- */
+/* Ahead of the reader: hidden but still taking its space, so nothing moves as it appears. */
+.flow .fl-future { visibility: hidden; }
+.flow.fl-faint .fl-future { visibility: visible; }
+.flow.fl-faint .cl.fl-future, .flow.fl-faint :is(h1, h2, h3, h4, h5, h6, hr, pre, .chapnav, .book-head).fl-future { opacity: .16; }
+.flow.fl-faint blockquote.fl-future { border-left-color: color-mix(in srgb, var(--rail) 30%, transparent); }
+.flow.fl-faint .inset.fl-future { background: transparent; box-shadow: none; border-color: color-mix(in srgb, var(--line) 40%, transparent); }
+/* The clause being read: words fade in as they come. */
+.flow .cl.fl-cur .fw { opacity: 0; }
+.flow.fl-faint .cl.fl-cur .fw { opacity: .16; }
+.flow .cl.fl-cur .fw.in { animation: fl-in .26s ease-out forwards; }
+@keyframes fl-in { from { opacity: 0; } to { opacity: 1; } }
+.flow.fl-faint .cl.fl-cur .fw.in { animation-name: fl-in-faint; }
+@keyframes fl-in-faint { from { opacity: .16; } to { opacity: 1; } }
+/* Behind the reader: still there to glance back at, a little softer. */
+.flow.fl-dim .cl.fl-read { opacity: .58; transition: opacity .8s ease; }
+.flow .cl { -webkit-user-select: none; user-select: none; }
+.flow:not(.fl-playing) .cl { -webkit-user-select: text; user-select: text; }
+
+.flow #pill { display: none; }
+#flowbar {
+  position: fixed; z-index: 22; left: 50%; top: calc(var(--app-h) - var(--safe-b) - 12px);
+  transform: translate(-50%, -100%); display: flex; align-items: center; gap: 2px; padding: 5px;
+  background: color-mix(in srgb, var(--panel2) 96%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  border: .5px solid var(--line); border-radius: 999px; box-shadow: 0 8px 28px rgba(0,0,0,.28);
+  font-family: var(--ui); opacity: 0; transition: opacity .25s, transform .3s var(--ease);
+}
+#flowbar[hidden] { display: none; }
+.fl-on #flowbar { opacity: 1; }
+#flowbar button { width: 48px; height: 46px; border-radius: 999px; display: grid; place-items: center; color: var(--ink); }
+#flowbar button:active { background: var(--panel2); }
+#flowbar .play { width: 54px; background: var(--accent); color: var(--bg); }
+#flowbar .play svg { width: 22px; height: 22px; }
+.flspd { display: flex; align-items: center; }
+#flowbar .flspd button { width: 44px; }
+.flw { min-width: 46px; text-align: center; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.flw b { display: block; font-size: 16px; font-weight: 600; }
+.flw small { font-size: 11px; color: var(--dim); }
+/* While playing the bar quietens down, so only the text pulls the eye. */
+.fl-playing #flowbar { opacity: .5; }
+.fl-playing #flowbar:hover, .fl-playing #flowbar:focus-within { opacity: 1; }
+#flowopts {
+  position: fixed; z-index: 23; left: 50%; top: calc(var(--app-h) - var(--safe-b) - 12px - 56px - 10px);
+  transform: translate(-50%, -100%); width: min(370px, calc(100vw - 24px));
+  padding: 14px 14px 8px; border-radius: 20px; background: var(--panel); border: .5px solid var(--line);
+  box-shadow: 0 18px 50px rgba(0,0,0,.45); font: 15px/1.35 var(--ui); color: var(--ink);
+}
+#flowopts[hidden] { display: none; }
+.flo-h { font-size: 17px; font-weight: 700; margin: 0 2px 10px; }
+.flo-l { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 12px 2px 6px; }
+#flowopts .seg button { min-height: 40px; }
+.flsw { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; border-top: .5px solid var(--line); margin-top: 12px; min-height: 44px; }
+.flsw + .flsw { margin-top: 0; }
+.flsw b { display: block; font-weight: 500; }
+.flsw small { display: block; font-size: 13px; color: var(--dim); margin-top: 2px; }
+.flsw input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+@media (prefers-reduced-motion: reduce) { .flow .cl.fl-cur .fw.in { animation-duration: .01s; } }
