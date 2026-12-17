@@ -1236,8 +1236,8 @@
           `<button class="more" data-more="${cur.id}" aria-label="Options for ${esc(cur.title)}">${MORE}</button></div>`;
       } else $('libHero').innerHTML = '';
 
-      // Up next: books not started yet, as covers.
-      const fresh = all.filter((b) => (!cur || b.id !== cur.id) && progressOf(b) === 0);
+      // (Off since the shelf below shows every book as a full-size cover; kept for a later "new" filter.)
+      const fresh = [];
       $('libNext').innerHTML = fresh.length ? `<div class="libh"><span>Up next</span><span class="kick">${nn(fresh.length)}</span></div><div class="nextrow">` +
         fresh.map((b) => `<div class="nx" data-open="${b.id}" role="button" tabindex="0" aria-label="Open ${esc(b.title)}">${coverHTML(b)}<div class="nx-t">${esc(b.title)}</div><div class="nx-m">${esc(progressLine(b, 0))}</div></div>`).join('') + '</div>' : '';
 
@@ -1246,7 +1246,7 @@
       $('libList').innerHTML = all.map((b) => {
         const p = progressOf(b), isCur = cur && b.id === cur.id;
         return `<li class="tile${isCur ? ' cur' : ''}" data-open="${b.id}">` +
-          `<div class="tile-c">${coverHTML(b, 'xs')}</div><div class="tile-i">` +
+          `<div class="tile-c">${coverHTML(b)}</div><div class="tile-i">` +
           `<div class="tile-t">${esc(b.title)}</div>` +
           `<div class="tile-m"><span>${esc(b.author || (b.chapters ? `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}` : ''))}</span><span class="st">${isCur ? 'Reading · ' + Math.round(p * 100) + '%' : progressLine(b, p)}</span></div>` +
           (p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : '') +
