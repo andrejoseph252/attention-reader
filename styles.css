@@ -125,8 +125,7 @@ html.standalone:is([data-skin="sepia"], [data-skin="day"]) .chrome-hidden #sbar,
   position: fixed; inset: 0 0 auto 0; z-index: 20;
   /* Text lines up with the reading column (same margin, same centred width on wide screens). */
   padding: calc(var(--safe-t) + var(--cushion)) var(--colpad-r) 12px var(--colpad-l);
-  background: color-mix(in srgb, var(--bg) 90%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
+  background: var(--bg); /* solid: text scrolling under it must not show through */
   font-family: var(--ui);
   transition: transform var(--dur-3) var(--ease), opacity var(--dur-2);
 }
@@ -134,16 +133,17 @@ html.standalone:is([data-skin="sepia"], [data-skin="day"]) .chrome-hidden #sbar,
 /* Hairline, the progress line along it, and a glowing dot at its tip. */
 #top::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .5px; background: var(--line2); }
 #top::after { content: ""; position: absolute; left: 0; bottom: -.5px; height: 1.5px; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), var(--accent)); transition: width .2s linear; }
+/* The dot is placed against #top (.where is not positioned), so it sits on the tip of #top::after */
 .where::after { content: ""; position: absolute; bottom: -2.75px; left: calc(var(--p, 0) * 100% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--accent) 65%, transparent); transition: left .2s linear; pointer-events: none; }
 /* Light skins in the home-screen app: the header is the dark cap, its progress an inset track. */
 html.standalone:is([data-skin="sepia"], [data-skin="day"]) #top { background: var(--cap); border-radius: 0 0 26px 26px; padding-bottom: 19px; -webkit-backdrop-filter: none; backdrop-filter: none; --ink: #F6F1E8; --ink-3: rgba(246,241,232,.6); --dim: rgba(246,241,232,.75); }
 html.standalone:is([data-skin="sepia"], [data-skin="day"]) #top::before { left: var(--colpad-l); right: var(--colpad-r); bottom: 9px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.13); }
 html.standalone:is([data-skin="sepia"], [data-skin="day"]) #top::after { left: var(--colpad-l); bottom: 9px; height: 2px; border-radius: 2px; width: calc(var(--p, 0) * (100% - var(--colpad-l) - var(--colpad-r))); background: linear-gradient(90deg, rgba(233,129,74,.45), #E9814A); }
-html.standalone:is([data-skin="sepia"], [data-skin="day"]) .where::after { bottom: -12px; left: calc(var(--p, 0) * 100% - 3px); background: #F09A61; box-shadow: 0 0 10px 2px rgba(240,140,80,.55); }
+html.standalone:is([data-skin="sepia"], [data-skin="day"]) .where::after { bottom: 7px; left: calc(var(--colpad-l) + var(--p, 0) * (100% - var(--colpad-l) - var(--colpad-r)) - 3px); background: #F09A61; box-shadow: 0 0 10px 2px rgba(240,140,80,.55); }
 html.standalone[data-skin="day"] #top::after { background: linear-gradient(90deg, rgba(110,140,255,.5), #7D97FF); }
 html.standalone[data-skin="day"] .where::after { background: #8EA6FF; box-shadow: 0 0 10px 2px rgba(120,150,255,.55); }
 /* The whole bar is one button: tapping it opens Contents. */
-.where { position: relative; display: flex; align-items: flex-end; gap: 16px; width: 100%; min-height: var(--tap); padding: 0; text-align: left; border-radius: var(--r-s); color: var(--ink); }
+.where { display: flex; align-items: flex-end; gap: 16px; width: 100%; min-height: var(--tap); padding: 0; text-align: left; border-radius: var(--r-s); color: var(--ink); }
 .where:active .wtxt, .where:active #hProg { opacity: .6; }
 .wtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 #hChap { font: var(--fw-med) var(--fz-micro)/13px var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
