@@ -296,6 +296,44 @@
     anns: [], annFilter: 'all', annColor: null, annQuery: '', annSort: kv.get('cs:annsort', 'book') === 'recent' ? 'recent' : 'book', chromeHidden: false, progScrollUntil: 0, returnTo: null, wordsBefore: [], totalWords: 0,
   };
 
+  /* ================= Reading time ================= */
+  // Counts active reading only, per book: cs:time:<id> (seconds) and cs:started:<id> (the first activity; 0 = the
+  // book was already part-read before this was tracked). A second counts when the page is visible, no sheet is open,
+  // and the reader scrolled or touched the page in the last idleMs, or Flow is playing.
+  const TRACK = CS.tracking = { idleMs: 60000 };
+  let acc = null, lastAct = 0, lastTick = Date.now(), accSince = 0;
+  const numKv = (k) => { const v = kv.get(k, 0); return Number.isFinite(v) && v > 0 ? v : 0; };
+  function trackBook(rec) {
+    flushTime();
+    const id = rec.id;
+    let st = kv.get('cs:started:' + id, undefined);
+    if (st === undefined) { // first time this book is seen with tracking: part-read already = start unknown
+      const pos = kv.get('cs:pos:' + id, null);
+      if (pos && !pos.top && pos.i > 0) { st = 0; kv.set('cs:started:' + id, 0); }
+    }
+    acc = { id, secs: numKv('cs:time:' + id), started: st !== undefined && st !== null, dirty: false };
+    lastAct = 0;
+  }
+  function flushTime() { if (acc && acc.dirty) { kv.set('cs:time:' + acc.id, Math.round(acc.secs)); acc.dirty = false; } }
+  function noteActivity() {
+    if (!acc || document.hidden) return;
+    lastAct = Date.now(); ensureStarted();
+  }
+  function ensureStarted() { if (acc && !acc.started) { acc.started = true; kv.set('cs:started:' + acc.id, Date.now()); } }
+  setInterval(() => {
+    const now = Date.now(), dt = Math.min(1.5, (now - lastTick) / 1000); lastTick = now;
+    if (!acc || document.hidden || openId) return;
+    const flowing = !!(CS.flow && CS.flow.playing);
+    if (!flowing && now - lastAct >= TRACK.idleMs) return;
+    if (flowing) ensureStarted();
+    acc.secs += dt; acc.dirty = true;
+    if (++accSince >= 10) { accSince = 0; flushTime(); }
+  }, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { flushTime(); lastAct = 0; } });
+  addEventListener('pagehide', flushTime);
+  TRACK.flush = flushTime;
+  TRACK.secs = () => (acc ? acc.secs : 0);
+
   /* ================= Rendering ================= */
   function renderGroup(g) {
     let out = '<div class="tg">', d = 0;
@@ -342,10 +380,11 @@
         `<button class="next" data-go="${k + 1}" ${next ? '' : 'disabled'}><small>Next ›</small><span>${next ? esc(next.title) : ''}</span></button></nav>`;
       h += '</section>';
     });
-    return h;
+    return h + '<section class="endcard" id="endcard" aria-label="End of the book"></section>';
   }
 
   function showEmpty() {
+    flushTime(); acc = null;
     state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = [];
     hideBar();
     $('book').innerHTML = '<div class="empty"><div class="ei" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 4.5v15M8.5 4.5v15M4.5 4.5h4M4.5 19.5h4"/><path d="M12.4 5.6l3-.8 3.9 14.5-3 .8z"/></svg></div><b>Your shelf is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
@@ -396,6 +435,7 @@
     const book = CS.parse(rec.md, rec.filename);
     applyNames(book, rec);
     state.book = book; state.rec = rec; state.searchIndex = null; state.returnTo = null;
+    trackBook(rec);
     lastHead = ''; lastProg = ''; // new book: always rewrite the header
     $('book').innerHTML = renderBook(book);
     state.clauses = Array.from(document.querySelectorAll('#book .cl'));
@@ -413,6 +453,7 @@
     if (edit) edit.lost = state.anns.filter((a) => a.orphan).length;
     if (edit && edit.quiet && edit.lost) setTimeout(() => toast(`${edit.lost} annotation${edit.lost === 1 ? '' : 's'} could not be found after an update`), 400);
     kv.set('cs:last', rec.id); kv.set('cs:opened:' + rec.id, Date.now());
+    paintEndCard();
     document.title = book.title + ' · Codeshape';
 
     if (headObserver) headObserver.disconnect();
@@ -575,6 +616,7 @@
     }
     if (y + scroller.clientHeight >= scroller.scrollHeight - 30) setChrome(true);
     lastY = y;
+    if (Date.now() > state.progScrollUntil) noteActivity();
     updateHeader();
     savePosSoon();
     if (bar.mode) placeBar();
@@ -626,7 +668,7 @@
     if (mk || lh) { const id = mk ? mk.dataset.h : lh.dataset.lh; tapTimer = setTimeout(() => showHlBar(id), 280); return; }
     tapTimer = setTimeout(() => (zone ? turnPage(zone) : setChrome(state.chromeHidden)), zone && !p.cl ? 0 : 280);
   });
-  reader.addEventListener('pointerdown', () => wakePoke(), { passive: true });
+  reader.addEventListener('pointerdown', () => { wakePoke(); noteActivity(); }, { passive: true });
   // "Turns pages": left third back, right third forward, middle shows / hides the bars.
   function tapZone(x) {
     if (S.taps !== 'pages') return 0;
@@ -648,6 +690,7 @@
   reader.addEventListener('click', (e) => {
     const nm = e.target.closest('.nm');
     if (nm) { e.preventDefault(); clearTimeout(tapTimer); openNote({ id: nm.dataset.h }); return; }
+    if (e.target.closest('#endFinish, #endReview') && state.rec) { clearTimeout(tapTimer); openFinish(state.rec.id, 'end'); return; }
     const go = e.target.closest('.chapnav button');
     if (go && !go.disabled) { const ch = state.chapters[+go.dataset.go]; if (ch) { state.progScrollUntil = Date.now() + 900; ch.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
   });
@@ -1013,8 +1056,8 @@
     const se = document.scrollingElement; if (se && (se.scrollTop || se.scrollLeft)) { se.scrollTop = 0; se.scrollLeft = 0; }
     if (document.body.scrollTop) document.body.scrollTop = 0;
   }
-  addEventListener('scroll', () => { if (noteCtx) resetPage(); }, { passive: true });
-  document.addEventListener('scroll', () => { if (noteCtx) resetPage(); }, { passive: true });
+  addEventListener('scroll', () => { if (noteCtx || openId === 'finish') resetPage(); }, { passive: true });
+  document.addEventListener('scroll', () => { if (noteCtx || openId === 'finish') resetPage(); }, { passive: true });
   // A stray touch on the card's quote or buttons never scrolls the page behind.
   card.addEventListener('touchmove', (e) => { if (!e.target.closest('textarea')) e.preventDefault(); }, { passive: false });
 
@@ -1375,6 +1418,257 @@
     return CS.books.get(id).then((b) => { if (!b) return; fn(b); if (state.rec && state.rec.id === id) fn(state.rec); return CS.books.put(b); });
   }
 
+  /* ================= Finishing a book ================= */
+  /* The end card closes the text; "Finish book" (or Mark as finished in the Library's ⋯ menu) opens the finish
+     sheet. The review lives in cs:review:<id> (see js/review.js) and is saved as it changes, so closing the sheet
+     any way keeps it. Finishing records the date at once. Stats are real or left out: days from the first activity
+     (cs:started), active reading time (cs:time), and the counts of highlights and notes. */
+  const R = CS.review;
+  const reviewOf = (id) => R.clean(kv.get('cs:review:' + id, null));
+  const saveReview = (id, rv) => kv.set('cs:review:' + id, rv);
+  const isFin = (id) => !!reviewOf(id).finishedAt;
+  const fmtDate = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  const starsHTML = (r, cls) => `<i class="stars ${cls || ''}" style="--r:${r}" role="img" aria-label="${r} out of 5 stars"></i>`;
+  const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const finSheet = $('sheet-finish');
+
+  // The end card at the bottom of the open book: Finish book, or (once finished) the rating and See your review.
+  function paintEndCard() {
+    const el = $('endcard'); if (!el || !state.rec) return;
+    const rv = reviewOf(state.rec.id), title = esc(state.book ? state.book.title : state.rec.title || '');
+    el.classList.toggle('done', !!rv.finishedAt);
+    el.innerHTML = '<div class="end-mark" aria-hidden="true"><i></i></div><div class="end-t">The end</div>' + (title ? `<div class="end-s">${title}</div>` : '') +
+      (rv.finishedAt
+        ? `<div class="end-fin"><span class="end-ok">${CHECK}Finished ${esc(fmtDate(rv.finishedAt))}</span>${rv.rating ? starsHTML(rv.rating, 'md') : ''}</div><button class="btn" id="endReview">See your review</button>`
+        : '<button class="btn primary" id="endFinish">Finish book</button>');
+  }
+  function showEnd() {
+    const el = $('endcard'); if (!el) return;
+    state.progScrollUntil = Date.now() + 1200;
+    el.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }
+
+  let fin = null, finT = null, celebrateT = null;
+  function openFinish(id, from) {
+    if (openId === 'finish') return;
+    flushTime();
+    CS.books.get(id).then((rec) => {
+      if (!rec || openId === 'finish') return;
+      const rv = reviewOf(id), fresh = !rv.finishedAt;
+      if (fresh) {
+        rv.finishedAt = Date.now();
+        // Freeze this reading's own figures: when it began and the time spent (only where they were tracked).
+        const st = kv.get('cs:started:' + id, 0);
+        if (Number.isFinite(st) && st > 0) { rv.startedAt = st; const t = numKv('cs:time:' + id); if (t) rv.secs = Math.round(t); }
+        saveReview(id, rv);
+      }
+      fin = { id, rec, from: from || null, fresh, rv };
+      if (state.rec && state.rec.id === id) paintEndCard();
+      openSheet('finish');
+    });
+  }
+  function buildFinish() {
+    if (!fin) return;
+    const { id, rec, rv } = fin;
+    $('finKick').textContent = fin.fresh ? 'Finished' : 'Your review';
+    const anns = loadAnns(id).sort((a, b) => a.s.i - b.s.i || a.s.o - b.s.o);
+    const cells = R.stats({ finishedAt: rv.finishedAt, startedAt: rv.startedAt, added: rec.added, secs: rv.secs, first: !rv.readings.length,
+      highlights: anns.filter((a) => a.c).length, notes: anns.filter((a) => a.note).length });
+    let h = `<div class="fin" data-id="${esc(id)}"><div class="fin-hero"><div class="fin-glow" aria-hidden="true">${coverHTML(rec)}</div><div class="fin-cover">${coverHTML(rec, 'xl')}</div></div>` +
+      `<h2 class="fin-t">${esc(rec.title)}</h2>${rec.author ? `<div class="fin-a">${esc(rec.author)}</div>` : ''}` +
+      `<div class="fin-done" id="finStamp"><span>${CHECK}Finished</span><em>${esc(fmtDate(rv.finishedAt))}</em></div>` +
+      (cells.length ? `<div class="fin-stats" id="finStats">${cells.map((c) => `<div><b>${esc(c.n)}</b><span>${esc(c.label)}</span></div>`).join('')}</div>` : '') +
+      `<section class="fin-sec rating"><div class="kick">Your rating</div><div class="rate" id="finRate" role="slider" tabindex="0" aria-label="Rating, in half stars" aria-valuemin="0" aria-valuemax="5" aria-valuestep="0.5">${starsHTML(rv.rating, 'lg')}</div><div class="rate-v" id="finRateV"></div></section>` +
+      `<section class="fin-sec"><div class="kick">It was</div><div class="ftags" id="finTags">${R.TAGS.map((t) => `<button type="button" class="ftag" data-tag="${esc(t)}" aria-pressed="${rv.tags.includes(t)}">${esc(t)}</button>`).join('')}</div></section>` +
+      `<section class="fin-sec" id="finThoughtsSec"><div class="kick">Your thoughts</div><textarea id="finText" rows="5" placeholder="What will you remember?" aria-label="Your thoughts" autocapitalize="sentences" spellcheck="true">${esc(rv.thoughts)}</textarea></section>`;
+    if (rv.readings.length) {
+      h += '<section class="fin-sec"><div class="kick">Earlier readings</div><ul class="fhist">' + rv.readings.slice().reverse().map((r) =>
+        `<li><div class="fh-h">Earlier reading · ${esc(fmtDate(r.finishedAt))}${R.starText(r.rating) ? ' · ' + R.starText(r.rating) : ''}</div>${r.tags.length ? `<div class="fh-t">${r.tags.map(esc).join(' · ')}</div>` : ''}${r.thoughts ? `<p>${esc(r.thoughts)}</p>` : ''}</li>`).join('') + '</ul></section>';
+    }
+    if (!fin.fresh) {
+      h += `<section class="fin-sec"><div class="kick">Highlights and notes<span>${anns.length}</span></div>` + (anns.length ? '<ul class="list annlist finanns">' + anns.map((a) => {
+        const open = state.rec && state.rec.id === id, sec = open ? sectionOf(a.s.i) : '';
+        const kind = !a.c ? 'Note' : (a.note ? 'Note · ' : '') + M.colorName(a.c) + (a.line ? ' line' : '');
+        return `<li class="ann ${a.c ? 'k-hl' : 'k-note'}${a.orphan ? ' orphan' : ''}" style="--hlbar:${a.c ? swatch(a.c) : 'var(--faint)'}"><div class="main" data-i="${a.s.i}" role="button" tabindex="0"><div class="q">${esc(a.text)}</div>${a.note ? `<div class="anote">${esc(a.note)}</div>` : ''}` +
+          `<div class="loc"><span class="kind">${esc(kind)}</span>${sec ? `<span>${esc(sec)}</span>` : ''}</div></div></li>`;
+      }).join('') + '</ul>' : '<p class="fin-none">Nothing highlighted or noted in this book yet.</p>') + '</section>' +
+        '<div class="fin-acts"><button class="btn" id="finAgain">Read again</button><button class="fin-link" id="finUndo">Not finished yet</button></div>';
+    }
+    $('finBody').innerHTML = h + '</div>';
+    finSheet.querySelector('.sbody').scrollTop = 0;
+    paintRate(); sizeFin();
+  }
+  const finBody = $('finBody');
+  function saveFin() { if (fin) saveReview(fin.id, fin.rv); }
+  function paintRate() {
+    const r = $('finRate'); if (!r || !fin) return;
+    const v = fin.rv.rating;
+    r.querySelector('.stars').style.setProperty('--r', v);
+    r.setAttribute('aria-valuenow', v); r.setAttribute('aria-valuetext', v ? `${v} out of 5` : 'No rating');
+    $('finRateV').textContent = v ? `${v} of 5` : 'Tap or drag across the stars';
+    $('finRateV').classList.toggle('on', !!v);
+  }
+  // Rating: tap or drag across the stars, in halves; tapping the value you already have clears it.
+  let rateDrag = null;
+  const rateAt = (e) => { const b = $('finRate').getBoundingClientRect(); return R.valueAt(e.clientX - b.left, b.width); };
+  finBody.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('#finRate'); if (!el || !fin || e.button > 0) return;
+    rateDrag = { id: e.pointerId, x0: e.clientX, from: fin.rv.rating, v: rateAt(e), moved: false };
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    fin.rv.rating = rateDrag.v; paintRate();
+  });
+  finBody.addEventListener('pointermove', (e) => {
+    const d = rateDrag; if (!d || e.pointerId !== d.id) return;
+    if (Math.abs(e.clientX - d.x0) > 6) d.moved = true;
+    const v = rateAt(e); if (v !== fin.rv.rating) { fin.rv.rating = v; d.v = v; paintRate(); }
+  });
+  const rateEnd = (e) => {
+    const d = rateDrag; if (!d || e.pointerId !== d.id) return; rateDrag = null;
+    if (e.type === 'pointercancel') fin.rv.rating = d.from;
+    else if (!d.moved && d.v === d.from) fin.rv.rating = 0;
+    paintRate(); saveFin();
+    if (navigator.vibrate) navigator.vibrate(8);
+  };
+  finBody.addEventListener('pointerup', rateEnd); finBody.addEventListener('pointercancel', rateEnd);
+  finBody.addEventListener('keydown', (e) => {
+    if (!e.target.closest('#finRate') || !fin) return;
+    const k = e.key, r = fin.rv.rating;
+    let v = null;
+    if (k === 'ArrowRight' || k === 'ArrowUp') v = Math.min(5, r + 0.5);
+    else if (k === 'ArrowLeft' || k === 'ArrowDown') v = Math.max(0, r - 0.5);
+    else if (k === 'Backspace' || k === 'Delete' || k === '0') v = 0;
+    if (v == null) return;
+    e.preventDefault(); fin.rv.rating = v; paintRate(); saveFin();
+  });
+  // Tags
+  finBody.addEventListener('click', (e) => {
+    const t = e.target.closest('.ftag');
+    if (t && fin) {
+      const on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on);
+      fin.rv.tags = R.TAGS.filter((x) => (x === t.dataset.tag ? on : fin.rv.tags.includes(x)));
+      saveFin(); return;
+    }
+    const a = e.target.closest('.finanns .main');
+    if (a && fin) { jumpFromFinish(+a.dataset.i); return; }
+    if (e.target.closest('#finAgain') && fin) { readAgain(fin.id); return; }
+    if (e.target.closest('#finUndo') && fin) { unfinish(fin.id); }
+  });
+  finBody.addEventListener('keydown', (e) => { const a = e.target.closest('.finanns .main'); if (a && (e.key === 'Enter' || e.key === ' ') && fin) { e.preventDefault(); jumpFromFinish(+a.dataset.i); } });
+  // A highlight or note in the review: close the sheet and go there.
+  function jumpFromFinish(i) {
+    const id = fin.id; fin.from = null;
+    if (state.rec && state.rec.id === id) { jumpWithReturn(i); return; }
+    CS.books.get(id).then((b) => {
+      if (!b) return;
+      closeSheet(); openBook(b);
+      setTimeout(() => scrollToClause(i, { block: 'center', pulse: true }), 450);
+    });
+  }
+  // Thoughts: grows with the text, saves as you type. Keyboard-safe like the note card: the field is scrolled to the
+  // top of the sheet's body while it is focused, the body pads itself by the keyboard's height (--kb), and the page
+  // is put back at 0 if iOS moves it (see resetPage and the visualViewport handler).
+  const finTA = () => $('finText');
+  function sizeFin() {
+    const ta = finTA(); if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight + 2, parseFloat(ta.style.maxHeight) || 360) + 'px';
+  }
+  finBody.addEventListener('input', (e) => {
+    if (e.target.id !== 'finText' || !fin) return;
+    sizeFin(); fin.rv.thoughts = e.target.value.slice(0, 20000);
+    clearTimeout(finT); finT = setTimeout(saveFin, 300);
+    finEnsure();
+  });
+  finBody.addEventListener('focusin', (e) => {
+    if (e.target.id !== 'finText') return;
+    finSheet.classList.add('typing');
+    resetPage(); setTimeout(() => { resetPage(); finEnsure(true); }, 60);
+  });
+  finBody.addEventListener('focusout', (e) => {
+    if (e.target.id !== 'finText') return;
+    clearTimeout(finT); saveFin();
+    setTimeout(() => { if (document.activeElement !== finTA()) { finSheet.classList.remove('typing'); const ta = finTA(); if (ta) { ta.style.maxHeight = ''; sizeFin(); } } }, 80);
+  });
+  // With the field focused: bring its section to the top of the body and limit its height to what the keyboard leaves.
+  function finEnsure(scroll) {
+    const ta = finTA(); if (openId !== 'finish' || !ta || document.activeElement !== ta) return;
+    const body = finSheet.querySelector('.sbody'), sec = $('finThoughtsSec');
+    const vv = window.visualViewport, real = vv && innerHeight - vv.height > 80;
+    const bottom = real ? vv.offsetTop + vv.height : appHeight();
+    const bTop = body.getBoundingClientRect().top;
+    if (scroll || real) {
+      const d = sec.getBoundingClientRect().top - bTop - 4;
+      if (Math.abs(d) > 1) body.scrollTop += d;
+    }
+    ta.style.maxHeight = Math.max(110, Math.round(bottom - ta.getBoundingClientRect().top - (real ? 14 : 80))) + 'px';
+    sizeFin();
+    // The caret line must stay visible while typing at the end of a long text.
+    if (ta.selectionStart === ta.value.length) ta.scrollTop = ta.scrollHeight;
+  }
+  // Done: a small finish animation (the cover settles, "Finished" stamps in) the first time; then close.
+  $('finDone').onclick = () => {
+    if (!fin) { closeSheet(); return; }
+    if (document.activeElement === finTA()) finTA().blur();
+    clearTimeout(finT); saveFin();
+    if (fin.fresh && !reduceMotion() && !celebrateT) {
+      finSheet.classList.add('celebrate');
+      celebrateT = setTimeout(() => { celebrateT = null; closeSheet(); }, 1150);
+      return;
+    }
+    closeSheet();
+  };
+  // Called by closeSheet while the finish sheet is the open one.
+  function finClosed() {
+    clearTimeout(finT); clearTimeout(celebrateT); celebrateT = null;
+    const f = fin;
+    if (f) saveFin();
+    fin = null;
+    if (document.activeElement === finTA()) finTA().blur();
+    setTimeout(() => finSheet.classList.remove('celebrate', 'typing'), 400);
+    if (!f) return;
+    if (state.rec && state.rec.id === f.id) paintEndCard();
+    if (f.from === 'lib') setTimeout(() => { if (!openId) openSheet('lib'); }, 380);
+  }
+  // Start the book again from its first line: the finished review moves to the book's history, the place, start date and
+  // reading time begin anew. Highlights and notes are kept.
+  function readAgain(id) {
+    flushTime();
+    const keep = { review: kv.get('cs:review:' + id, null), pos: kv.get('cs:pos:' + id, null), started: kv.get('cs:started:' + id, undefined), time: kv.get('cs:time:' + id, undefined) };
+    const rv = reviewOf(id);
+    if (rv.finishedAt) {
+      const e = { finishedAt: rv.finishedAt, rating: rv.rating, tags: rv.tags, thoughts: rv.thoughts };
+      if (rv.startedAt) { e.startedAt = rv.startedAt; if (rv.secs != null) e.secs = rv.secs; }
+      rv.readings.push(e);
+    }
+    const next = { finishedAt: null, rating: 0, tags: [], thoughts: '', readings: rv.readings };
+    saveReview(id, next);
+    kv.del('cs:pos:' + id); kv.del('cs:started:' + id); kv.del('cs:time:' + id);
+    fin = null; // (so closing the sheet does not write the old review back)
+    if (acc && acc.id === id) { acc.secs = 0; acc.started = false; acc.dirty = false; }
+    if (openId) closeSheet();
+    CS.books.get(id).then((b) => {
+      if (!b) return;
+      openBook(b);
+      toast('Starting again from the first line', 'Undo', () => {
+        const put = (k, v) => (v === undefined || v === null ? kv.del(k) : kv.set(k, v));
+        put('cs:review:' + id, keep.review); put('cs:pos:' + id, keep.pos); put('cs:started:' + id, keep.started); put('cs:time:' + id, keep.time);
+        if (state.rec && state.rec.id === id) { openBook(state.rec); } paintEndCard();
+        if (openId === 'lib') buildLib();
+      }, 6000);
+    });
+  }
+  // "Not finished yet": clears the finished state (the rating, tags and thoughts stay for when it is finished).
+  function unfinish(id) {
+    const rv = reviewOf(id), was = rv.finishedAt, snap = { startedAt: rv.startedAt, secs: rv.secs };
+    if (!was) return;
+    rv.finishedAt = null; delete rv.startedAt; delete rv.secs;
+    saveReview(id, rv);
+    if (fin) fin.rv = rv;
+    closeSheet();
+    toast('Marked as not finished', 'Undo', () => { const r = reviewOf(id); r.finishedAt = was; if (snap.startedAt) r.startedAt = snap.startedAt; if (snap.secs != null) r.secs = snap.secs; saveReview(id, r); paintEndCard(); if (openId === 'lib') buildLib(); });
+    if (state.rec && state.rec.id === id) paintEndCard();
+  }
+
   /* ---- Reading progress per book (from its saved place) ---- */
   function progressOf(b) {
     const pos = kv.get('cs:pos:' + b.id, null);
@@ -1383,13 +1677,16 @@
     return Math.min(1, (pos.i + 1) / total);
   }
   function progressLine(b, p) {
-    if (p >= 0.98) return 'Finished';
+    if (isFin(b.id)) return 'Finished';
+    if (p >= 0.98) return 'At the end';
     const mins = fmtMin(b.words * (1 - p) / wpm());
     return p > 0 ? `${Math.round(p * 100)}% · ${mins} left` : `New · ${mins}`;
   }
   // The hero's figures: a big percentage and the time left.
   function heroProg(b, p) {
-    if (p >= 0.98) return '<b>Finished</b><em></em>';
+    const rv = reviewOf(b.id);
+    if (rv.finishedAt) return `<b>Finished</b><em>${rv.rating ? starsHTML(rv.rating, 'md') : esc(fmtDate(rv.finishedAt))}</em>`;
+    if (p >= 0.98) return '<b>At the end</b><em></em>';
     const mins = fmtMin(b.words * (1 - p) / wpm());
     return p > 0 ? `<b>${Math.round(p * 100)}<i>%</i></b><em>${mins} left</em>` : `<b>New</b><em>${mins}</em>`;
   }
@@ -1417,12 +1714,13 @@
       const cur = state.rec && all.find((b) => b.id === state.rec.id);
       const n = all.length;
       const hours = Math.round(all.reduce((a, b) => a + (b.words || 0), 0) / wpm() / 60 * 10) / 10;
-      const started = all.filter((b) => { const p = progressOf(b); return p > 0 && p < 0.98; }).length;
+      const finished = all.filter((b) => isFin(b.id)).length;
+      const started = all.filter((b) => { const p = progressOf(b); return p > 0 && p < 0.98 && !isFin(b.id); }).length;
       $('libKick').textContent = n ? `Library · ${nn(n)} book${n === 1 ? '' : 's'}` : 'Library';
-      $('libSub').textContent = n ? [started ? `${started} in progress` : '', `${hours || '<0.1'} h of reading`].filter(Boolean).join(' · ') : 'No books yet';
+      $('libSub').textContent = n ? [started ? `${started} in progress` : '', finished ? `${finished} finished` : '', `${hours || '<0.1'} h of reading`].filter(Boolean).join(' · ') : 'No books yet';
 
       if (cur) {
-        const p = progressOf(cur);
+        const p = isFin(cur.id) ? 1 : progressOf(cur);
         const ci = state.book ? Math.max(0, lastAbove(state.chapters, readLine() + 40)) : 0;
         const nch = state.book ? state.book.chapters.length : cur.chapters;
         // An inverse card: the cover big, its colour bleeding into the card behind it.
@@ -1441,12 +1739,12 @@
       $('libAllH').hidden = !n;
       $('libCount').textContent = nn(n);
       $('libList').innerHTML = all.map((b) => {
-        const p = progressOf(b), isCur = cur && b.id === cur.id;
-        return `<li class="tile${isCur ? ' cur' : ''}" data-open="${b.id}">` +
+        const rv = reviewOf(b.id), done = !!rv.finishedAt, p = done ? 1 : progressOf(b), isCur = cur && b.id === cur.id;
+        return `<li class="tile${isCur ? ' cur' : ''}${done ? ' fin' : ''}" data-open="${b.id}">` +
           `<div class="tile-c">${coverHTML(b)}</div><div class="tile-i">` +
           `<div class="tile-t">${esc(b.title)}</div>` +
-          `<div class="tile-m"><span>${esc(b.author || (b.chapters ? `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}` : ''))}</span><span class="st">${isCur ? 'Reading · ' + Math.round(p * 100) + '%' : progressLine(b, p)}</span></div>` +
-          (p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : '') +
+          `<div class="tile-m"><span>${esc(b.author || (b.chapters ? `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}` : ''))}</span><span class="st">${done ? 'Finished' : isCur ? 'Reading · ' + Math.round(p * 100) + '%' : progressLine(b, p)}</span>${done && rv.rating ? starsHTML(rv.rating, 'sm') : ''}</div>` +
+          (!done && p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : '') +
           `</div><button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></li>`;
       }).join('') + `<li class="addrow" id="tileAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a book</li>`;
       $('libSample').hidden = all.some((b) => b.id === 'sample');
@@ -1473,10 +1771,14 @@
   function openBookMenu(id) {
     const b = libBooks.find((x) => x.id === id); if (!b) return;
     menuFor = id;
-    const p = progressOf(b);
+    const p = progressOf(b), done = isFin(id);
     $('bookMenu').innerHTML = `<div class="bm-head">${coverHTML(b, 'sm')}<div><div class="bm-t">${esc(b.title)}</div>` +
       `<div class="bm-s">${[b.author, `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}`, progressLine(b, p)].filter(Boolean).map(esc).join(' · ')}</div></div></div>` +
       `<button data-act="open"><svg viewBox="0 0 24 24"><path d="M4 5.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v13c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2z"/><path d="M12 6.7v13"/></svg>${state.rec && state.rec.id === id ? 'Keep reading' : 'Open'}</button>` +
+      (done
+        ? `<button data-act="review"><svg viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/></svg>Your review</button>` +
+          `<button data-act="again"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 1 2.2 5.1"/><path d="M5 18v-4.5h4.5"/></svg>Read again</button>`
+        : `<button data-act="finish"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.8-5.2"/></svg>Mark as finished</button>`) +
       `<button data-act="sections"><svg viewBox="0 0 24 24"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5M12 11.5v6M9 14.5h6"/></svg>Add sections</button>` +
       `<button data-act="edit"><svg viewBox="0 0 24 24"><path d="M8 7.5L3.5 12 8 16.5M16 7.5l4.5 4.5-4.5 4.5M13.5 5l-3 14"/></svg>Edit text</button>` +
       `<button data-act="rename"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Rename</button>` +
@@ -1519,6 +1821,8 @@
     const id = menuFor, act = btn.dataset.act;
     if (act === 'cancel') return closeBookMenu();
     if (act === 'open') { closeBookMenu(); return openFromLib(id); }
+    if (act === 'finish' || act === 'review') { closeBookMenu(); return openFinish(id, 'lib'); }
+    if (act === 'again') { closeBookMenu(); return readAgain(id); }
     if (act === 'rename') return showRename(id);
     if (act === 'edit') {
       closeBookMenu();
@@ -1532,7 +1836,9 @@
       if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.querySelector('span').textContent = 'Tap again to delete'; btn.classList.add('armed'); return; }
       closeBookMenu();
       CS.books.del(id).then(() => {
+        if (acc && acc.id === id) acc = null;
         kv.del('cs:pos:' + id); kv.del('cs:pins:' + id); kv.del('cs:pins-old:' + id); kv.del('cs:opened:' + id); kv.del(annKey(id));
+        kv.del('cs:review:' + id); kv.del('cs:started:' + id); kv.del('cs:time:' + id);
         if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
         buildLib();
         toast('Book deleted');
@@ -2001,7 +2307,7 @@
 
   /* ================= Sheets ================= */
   let openId = null;
-  const builders = { aa: buildAa, toc: buildToc, pins: buildPins, lib: buildLib, search: () => runSearch() };
+  const builders = { aa: buildAa, toc: buildToc, pins: buildPins, lib: buildLib, search: () => runSearch(), finish: buildFinish };
   function openSheet(id) {
     if (openId === id) return closeSheet();
     // The text editor holds unsaved changes: ask first (two taps).
@@ -2024,8 +2330,10 @@
     if (!openId) return;
     if (openId === 'md' && force !== true) return leaveMd(false);
     tocEditing = false;
+    const was = openId;
     $('sheet-' + openId).classList.remove('open');
     openId = null;
+    if (was === 'finish') finClosed();
     document.body.classList.remove('sheet-open');
     delete document.body.dataset.sheet;
     document.querySelectorAll('#pill button[data-sheet]').forEach((b) => { b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); });
@@ -2054,7 +2362,7 @@
     let g = null;
     sh.addEventListener('touchstart', (e) => {
       if (!sh.classList.contains('open') || e.touches.length !== 1) { g = null; return; }
-      if (e.target.closest('input, textarea, select, .bookmenu, .bm-scrim')) { g = null; return; }
+      if (e.target.closest('input, textarea, select, .bookmenu, .bm-scrim, .rate')) { g = null; return; }
       const t = e.touches[0], now = performance.now();
       g = { x0: t.clientX, y0: t.clientY, mode: null, head: !!e.target.closest('.shead'), d: 0, ly: t.clientY, lt: now, v: 0 };
     }, { passive: true });
@@ -2121,6 +2429,7 @@
       const k = innerHeight - vv.height > 80 ? Math.max(0, Math.round(appH - vv.offsetTop - vv.height)) : 0;
       html.style.setProperty('--kb', k + 'px');
       dockNote(); if (noteCtx) resetPage();
+      if (openId === 'finish') { resetPage(); finEnsure(); }
       if (k && openId === 'toc') tocRowToTop();
     };
     vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb);
@@ -2142,7 +2451,7 @@
     .catch((err) => { console.warn(err); openBook({ id: 'sample', md: CS.SAMPLE, filename: '' }); });
 
   // For js/flow.js (loaded after this file).
-  CS.app = { scroller, state, topClause, setChrome, closeSheet, toast, savePosNow, wakePoke };
+  CS.app = { scroller, state, topClause, setChrome, closeSheet, toast, savePosNow, wakePoke, showEnd };
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) {
     // updateViaCache 'none': always fetch a fresh sw.js. Also check for a new one whenever the app comes back to the front.

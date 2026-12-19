@@ -16,7 +16,7 @@
 
   // Everything in the book that can be hidden, with the number of the first clause at or after it:
   // an element is shown once reading reaches that clause.
-  const SEL = '.book-head, .chapter > h1, .chrule, h2, h3, h4, h5, h6, hr, pre, .chapnav, .tg, blockquote, .inset, .cl';
+  const SEL = '.book-head, .chapter > h1, .chrule, h2, h3, h4, h5, h6, hr, pre, .chapnav, .tg, blockquote, .inset, .cl, .endcard';
   let items = [], cur = -1, words = [], wpos = 0, timer = null, playing = false, active = false;
   let follow = false, raf = 0, curEl = null;
 
@@ -189,7 +189,8 @@
     A.setChrome(true);
     A.savePosNow();
   }
-  function finish() { setPlaying(false); A.toast('End of the book'); }
+  // The last line is read: stop Flow (everything shows again, taps are the page's own) and bring the end card into view.
+  function finish() { stop(); A.showEnd(); }
   function back() { // back to the start of this clause, or the previous one if it had barely begun
     if (!active) return;
     const was = playing; setPlaying(false);
