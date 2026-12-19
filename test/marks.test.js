@@ -30,10 +30,25 @@ test('no author line when there is none; a highlight with a note keeps both', ()
   assert.match(md, /> x\n\nn\n\n\*Purple highlight\*/);
 });
 
-test('five named colours', () => {
-  assert.equal(COLORS.length, 5);
+test('six named colours; the marker (accent) colour comes first', () => {
+  assert.equal(COLORS.length, 6);
+  assert.equal(COLORS[0][0], 'marker');
   assert.equal(colorName('green'), 'Green');
   assert.equal(colorName('nope'), '');
+});
+
+test('colours can be given your own names, which show in the export', () => {
+  const M = require('../js/marks.js');
+  M.setNames({ yellow: '  Question ', blue: 'Idea', green: '', nope: 'x' });
+  assert.equal(M.colorName('yellow'), 'Question');
+  assert.equal(M.colorName('green'), 'Green');
+  assert.equal(M.defaultName('yellow'), 'Yellow');
+  const md = M.toMarkdown({ title: 'T', date: 'd', groups: [{ chapter: 'C', items: [
+    { kind: 'highlight', text: 'a', color: 'yellow' }, { kind: 'highlight', text: 'b', color: 'green' }] }] });
+  assert.match(md, /\*Question\*/);
+  assert.match(md, /\*Green highlight\*/);
+  M.setNames({});
+  assert.equal(M.colorName('yellow'), 'Yellow');
 });
 
 test('after an edit: clause numbers map across, and quotes are found anywhere, quotes and dashes folded', () => {

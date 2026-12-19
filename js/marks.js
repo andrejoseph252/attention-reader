@@ -2,7 +2,9 @@
  *
  * An annotation is anchored by clause index and character offset at each end, with the quoted text
  * kept as a check:
- *   { id, s: { i, o }, e: { i, o }, text, c: 'yellow' | ... | null (a note without colour), note, t }
+ *   { id, s: { i, o }, e: { i, o }, text, c: 'marker' | 'yellow' | ... | null (a note without colour), note, t, line? }
+ * `line: true` is a line highlight: whole clauses (o = 0 up to the end of the last clause), painted as a
+ * tint on the rows themselves (class lh on the .cl) instead of marks around the words.
  * Offsets count the clause's own text and leave out paragraph numbers (.pn) and note markers (.nm), so
  * they don't depend on reading mode, font or size, and survive every re-render of the same book.
  * The DOM parts run in the browser; toMarkdown is pure (tested in Node).
@@ -11,8 +13,14 @@
   'use strict';
 
   // Muted colours that sit behind text on all four skins (the mark backgrounds are per skin in styles.css).
-  const COLORS = [['yellow', 'Yellow', '#E9B949'], ['green', 'Green', '#5DBB86'], ['blue', 'Blue', '#6A9BF0'], ['pink', 'Pink', '#EE7FA6'], ['purple', 'Purple', '#A68BF0']];
-  const colorName = (c) => (COLORS.find((x) => x[0] === c) || [, ''])[1];
+  // 'marker' is the default: the skin's accent, softened, so it suits all four skins.
+  const COLORS = [['marker', 'Marker', 'var(--accent)'], ['yellow', 'Yellow', '#E9B949'], ['green', 'Green', '#5DBB86'], ['blue', 'Blue', '#6A9BF0'], ['pink', 'Pink', '#EE7FA6'], ['purple', 'Purple', '#A68BF0']];
+  // Names the reader gave the colours ("Question", "Idea"): { yellow: 'Question' }. colorName shows them.
+  let custom = {};
+  const defaultName = (c) => (COLORS.find((x) => x[0] === c) || [, ''])[1];
+  const setNames = (o) => { custom = {}; for (const [c] of COLORS) { const v = o && typeof o[c] === 'string' ? o[c].replace(/\s+/g, ' ').trim().slice(0, 24) : ''; if (v) custom[c] = v; } };
+  const isCustom = (c) => !!custom[c];
+  const colorName = (c) => custom[c] || defaultName(c);
   const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14v10.5l-5 4.5H5z"/><path d="M14 19.5V15h5"/></svg>';
   const SKIP = '.pn, .nm';
 
@@ -165,7 +173,18 @@
     b.setAttribute('aria-label', 'Note: ' + norm(a.note).slice(0, 80));
     if (last) last.after(b); else cl.appendChild(b);
   }
+  function clearLine(cl) {
+    for (const k of Array.from(cl.classList)) if (k === 'lh' || k.startsWith('lh-')) cl.classList.remove(k);
+    delete cl.dataset.lh;
+  }
+  function paintLine(cl, a, i) {
+    cl.classList.add('lh', 'lh-' + (a.c || 'marker'));
+    if (i === a.s.i) cl.classList.add('lh-t');
+    if (i === a.e.i) cl.classList.add('lh-b');
+    cl.dataset.lh = a.id;
+  }
   function clear(cl) {
+    clearLine(cl);
     cl.querySelectorAll('.nm').forEach((b) => b.remove());
     cl.querySelectorAll('mark.hl').forEach((m) => m.replaceWith(...m.childNodes));
     cl.normalize();
@@ -193,6 +212,7 @@
       for (let i = a.s.i; i <= a.e.i; i++) {
         if (set && !set.has(i)) continue;
         const cl = clauses[i];
+        if (a.line) { paintLine(cl, a, i); continue; }
         wrap(cl, i === a.s.i ? a.s.o : 0, i === a.e.i ? a.e.o : clauseText(cl).length, a);
       }
       if (a.note && (!set || set.has(a.e.i))) marker(clauses[a.e.i], a);
@@ -200,7 +220,7 @@
     return moved;
   }
   const span = (a) => { const out = []; if (a && a.s && a.e) for (let i = a.s.i; i <= a.e.i; i++) out.push(i); return out; };
-  const rects = (doc, id) => Array.from(doc.querySelectorAll(`mark.hl[data-h="${id}"]`)).flatMap((m) => Array.from(m.getClientRects()));
+  const rects = (doc, id) => Array.from(doc.querySelectorAll(`mark.hl[data-h="${id}"], .cl[data-lh="${id}"]`)).flatMap((m) => Array.from(m.getClientRects()));
 
   /* ---- Markdown export (pure) ----
      groups: [{ chapter, items: [{ kind: 'highlight' | 'note' | 'pin', text, note, color, sec }] }] */
@@ -213,14 +233,14 @@
       for (const it of g.items) {
         L.push('', ...norm(it.text).split('\n').map((x) => '> ' + x));
         if (it.note) L.push('', ...String(it.note).trim().split(/\r?\n/));
-        const label = it.kind === 'pin' ? 'Pin' : it.kind === 'note' ? 'Note' : `${colorName(it.color) || 'Highlight'} highlight`;
+        const label = it.kind === 'pin' ? 'Pin' : it.kind === 'note' ? 'Note' : isCustom(it.color) ? colorName(it.color) : `${colorName(it.color) || 'Highlight'} highlight`;
         L.push('', '*' + [label, it.sec].filter(Boolean).join(' · ') + '*');
       }
     }
     return L.join('\n') + '\n';
   }
 
-  const api = { COLORS, colorName, NOTE_SVG, clauseText, rangeToAnchor, quote, locate, paint, span, rects, toMarkdown, fold, findQuote, findClause, remap };
+  const api = { COLORS, colorName, defaultName, setNames, isCustom, NOTE_SVG, clauseText, rangeToAnchor, quote, locate, paint, span, rects, toMarkdown, fold, findQuote, findClause, remap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (root.CS = root.CS || {}), (root.CS.marks = api);
 })(typeof self !== 'undefined' ? self : this);

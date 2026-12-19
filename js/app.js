@@ -1,4 +1,4 @@
-/* Codeshape Reader: library, rendering, navigation, settings, search, pins. */
+/* Codeshape Reader: library, rendering, navigation, settings, search, highlights and notes. */
 (function () {
   'use strict';
   const CS = window.CS;
@@ -12,6 +12,7 @@
   const CHEV = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
   const ICONS = {
     pin: '<path d="M7 3.5h10v17l-5-3.6-5 3.6z"/>',
+    note: '<path d="M5 4.5h14v10.5l-5 4.5H5z"/><path d="M14 19.5V15h5"/>',
     toc: '<path d="M4 6h2M9 6h11M4 12h2M11 12h9M4 18h2M13 18h7"/>',
   };
   // A quiet, centred empty state for a sheet: icon, one line in bold, a short explanation.
@@ -79,7 +80,7 @@
     ]],
     ['more', 'More', [
       { k: 'autohide', type: 'switch', label: 'Hide bars while reading', note: 'They slide away as you scroll down and come back when you scroll up.' },
-      { k: 'taps', type: 'seg', label: 'Tapping the page', opts: [['bars', 'Shows bars'], ['pages', 'Turns pages']], note: 'Turns pages: tap the left third to go back a screen, the right third to go on, the middle for the bars. Double-tap still pins.' },
+      { k: 'taps', type: 'seg', label: 'Tapping the page', opts: [['bars', 'Shows bars'], ['pages', 'Turns pages']], note: 'Turns pages: tap the left third to go back a screen, the right third to go on, the middle for the bars. Double-tap still highlights a line.' },
       { k: 'prog', type: 'seg', label: 'Progress shows', opts: [['chapter', 'Chapter'], ['book', 'Whole book']] },
       { k: 'wpm', type: 'range', label: 'Reading speed', min: 120, max: 500, step: 10, fmt: (v) => v + ' wpm', note: 'Used for the minutes left.' },
       { k: 'wake', type: 'switch', label: 'Keep screen on', needs: 'wakeLock', note: 'While a book is open. The screen may sleep again after 10 minutes without scrolling.' },
@@ -292,7 +293,7 @@
   /* ================= State ================= */
   const state = {
     book: null, rec: null, clauses: [], headings: [], chapters: [], searchIndex: null,
-    pins: [], anns: [], annFilter: 'all', chromeHidden: false, progScrollUntil: 0, returnTo: null, wordsBefore: [], totalWords: 0,
+    anns: [], annFilter: 'all', annColor: null, annQuery: '', annSort: kv.get('cs:annsort', 'book') === 'recent' ? 'recent' : 'book', chromeHidden: false, progScrollUntil: 0, returnTo: null, wordsBefore: [], totalWords: 0,
   };
 
   /* ================= Rendering ================= */
@@ -345,7 +346,7 @@
   }
 
   function showEmpty() {
-    state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = []; state.pins = [];
+    state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = [];
     hideBar();
     $('book').innerHTML = '<div class="empty"><div class="ei" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 4.5v15M8.5 4.5v15M4.5 4.5h4M4.5 19.5h4"/><path d="M12.4 5.6l3-.8 3.9 14.5-3 .8z"/></svg></div><b>Your shelf is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
     $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = ''; $('top').style.setProperty('--p', 0); lastP = '';
@@ -403,13 +404,13 @@
     // Words before each chapter, for whole-book progress.
     let acc = 0; state.wordsBefore = book.chapters.map((c) => { const b = acc; acc += c.words || 0; return b; }); state.totalWords = acc;
     const ctx = edit ? reanchor(rec.id, edit) : null;
-    state.pins = kv.get('cs:pins:' + rec.id, []);
-    for (const p of state.pins) if (!p.orphan && state.clauses[p.i]) state.clauses[p.i].classList.add('pinned');
     // Highlights and notes are painted into the fresh page; an anchor the text moved under is saved again.
-    hideBar();
+    hideBar(); closeNote();
     state.anns = loadAnns(rec.id);
-    if (M.paint(state.clauses, state.anns, null, ctx)) saveAnns();
-    if (edit) edit.lost = state.anns.filter((a) => a.orphan).length + state.pins.filter((p) => p.orphan).length;
+    const migrated = migratePins(rec.id, ctx);
+    if (M.paint(state.clauses, state.anns, null, ctx) || migrated) saveAnns();
+    if (migrated) setTimeout(() => toast(`Your ${migrated === 1 ? 'pin is' : migrated + ' pins are'} now line highlight${migrated === 1 ? '' : 's'}`, '', null, 4200), 600);
+    if (edit) edit.lost = state.anns.filter((a) => a.orphan).length;
     if (edit && edit.quiet && edit.lost) setTimeout(() => toast(`${edit.lost} annotation${edit.lost === 1 ? '' : 's'} could not be found after an update`), 400);
     kv.set('cs:last', rec.id); kv.set('cs:opened:' + rec.id, Date.now());
     document.title = book.title + ' · Codeshape';
@@ -583,8 +584,9 @@
   addEventListener('resize', () => updateHeader());
 
   /* ================= Taps ================= */
-  // Single tap: bars (or page turns). Double-tap a clause: pin it. Press and hold: the system's own
-  // text selection, which leads to the highlight bar. Tap a highlight: its bar (colour, note, copy, remove).
+  // Single tap: bars (or page turns). Double-tap a clause: highlight the whole line (again: remove it).
+  // Press and hold: the system's own text selection, which leads to the highlight bar. Tap a highlight:
+  // its bar (colour, note, copy, extend, remove).
   const reader = scroller;
   let press = null, lastTap = { t: 0, x: 0, y: 0, cl: null }, tapTimer = null;
   reader.addEventListener('pointerdown', (e) => {
@@ -600,25 +602,28 @@
     const p = press; press = null;
     if (p.moved) return;
     if (e.target.closest('a, button, input, summary, .chapnav')) return;
-    const mk = e.target.closest('mark.hl');
-    // A tap while a highlight's bar is open closes it (and does nothing else unless it hits a highlight).
-    if (bar.mode === 'hl') { hideBar(); if (!mk) { lastTap = { t: 0, cl: null }; return; } }
+    const mk = e.target.closest('mark.hl'), lh = !mk && e.target.closest('.cl.lh');
     const sel = window.getSelection();
-    if (sel && String(sel).length > 1 && !p.cl) return;
     const now = Date.now();
+    // Second tap on the same clause: toggle its line highlight (checked first, so it works even when
+    // the first tap has already opened a highlight's bar).
     if (p.cl && lastTap.cl === p.cl && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
       clearTimeout(tapTimer); lastTap = { t: 0, cl: null };
+      hideBar();
       if (sel) sel.removeAllRanges();
-      togglePin(p.cl);
+      toggleLine(p.cl);
       return;
     }
+    // A tap while a highlight's bar is open closes it (and does nothing else unless it hits a highlight).
+    if (bar.mode === 'hl') { hideBar(); if (!mk && !lh) { lastTap = { t: 0, cl: null }; return; } }
+    if (sel && String(sel).length > 1 && !p.cl) return;
     if (sel && String(sel).length > 1) return; // user is selecting text
     lastTap = { t: now, x: e.clientX, y: e.clientY, cl: p.cl };
     clearTimeout(tapTimer);
-    // Wait out a possible double-tap on a clause (pin). A side tap away from any clause turns the
+    // Wait out a possible double-tap on a clause. A side tap away from any clause turns the
     // page at once, so quick taps there turn several pages.
     const zone = tapZone(e.clientX);
-    if (mk) { const id = mk.dataset.h; tapTimer = setTimeout(() => showHlBar(id), 280); return; }
+    if (mk || lh) { const id = mk ? mk.dataset.h : lh.dataset.lh; tapTimer = setTimeout(() => showHlBar(id), 280); return; }
     tapTimer = setTimeout(() => (zone ? turnPage(zone) : setChrome(state.chromeHidden)), zone && !p.cl ? 0 : 280);
   });
   reader.addEventListener('pointerdown', () => wakePoke(), { passive: true });
@@ -647,33 +652,48 @@
     if (go && !go.disabled) { const ch = state.chapters[+go.dataset.go]; if (ch) { state.progScrollUntil = Date.now() + 900; ch.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
   });
 
-  /* ================= Pins ================= */
-  // A pin keeps a whole clause (double-tap). Highlights and notes are anchored to any span of text
-  // (see js/marks.js). All three are listed together in the Annotations sheet.
+  /* ================= Line highlights ================= */
+  // Double-tap a clause to highlight its whole row (a bookmark for where you stopped); double-tap again to
+  // remove it. A line highlight is an ordinary annotation with line: true (see js/marks.js), so it has a
+  // colour, an optional note, and can be stretched over neighbouring clauses. The colour is the last one used.
   const M = CS.marks;
-  function savePins() { kv.set('cs:pins:' + state.rec.id, state.pins); }
-  function pinRecord(cl) {
-    const i = +cl.dataset.i, hk = headingFor(cl), chi = +cl.closest('.chapter').dataset.ch;
-    return { i, text: M.clauseText(cl).trim(), ch: state.book.chapters[chi].title, sec: hk >= 0 ? state.headings[hk].textContent : '', t: Date.now() };
-  }
-  function togglePin(cl) {
+  const colorOk = (c) => M.COLORS.some((x) => x[0] === c);
+  M.setNames(kv.get('cs:colornames', {}));
+  let lastColor = kv.get('cs:hlcolor', 'marker'); if (!colorOk(lastColor)) lastColor = 'marker';
+  function useColor(c) { if (c && colorOk(c) && c !== lastColor) { lastColor = c; kv.set('cs:hlcolor', c); } }
+  const clauseLen = (i) => M.clauseText(state.clauses[i]).length;
+  const lineAt = (i) => state.anns.filter((a) => a.line && !a.orphan && a.s.i <= i && i <= a.e.i).sort((x, y) => y.t - x.t)[0];
+  function toggleLine(cl) {
     if (!state.rec) return;
-    const i = +cl.dataset.i;
-    const at = state.pins.findIndex((p) => p.i === i && !p.orphan);
+    const i = +cl.dataset.i, ex = lineAt(i);
     if (navigator.vibrate) navigator.vibrate(12);
-    if (at >= 0) {
-      const removed = state.pins.splice(at, 1)[0];
-      cl.classList.remove('pinned'); savePins();
-      toast('Pin removed', 'Undo', () => { state.pins.push(removed); state.pins.sort((a, b) => a.i - b.i); cl.classList.add('pinned'); savePins(); });
-    } else {
-      state.pins.push(pinRecord(cl));
-      state.pins.sort((a, b) => a.i - b.i);
-      cl.classList.add('pinned'); savePins();
-      toast('Pinned', 'Undo', () => togglePinSilently(cl));
-    }
+    if (ex) { removeAnn(ex.id, ex.note ? 'Highlight and note removed' : 'Highlight removed'); return; }
+    const o = clauseLen(i), text = M.quote(state.clauses, { i, o: 0 }, { i, o });
+    if (!text) return;
+    const a = { id: newId(), s: { i, o: 0 }, e: { i, o }, text, c: lastColor, note: '', t: Date.now(), line: true };
+    addAnn(a);
+    toast('Highlighted', 'Extend', () => showHlBar(a.id), 4500);
   }
-  function togglePinSilently(cl) {
-    const i = +cl.dataset.i; state.pins = state.pins.filter((p) => p.i !== i || p.orphan); cl.classList.remove('pinned'); savePins();
+  // Pins from earlier versions become line highlights (the same clause, in the marker colour), once; the
+  // old list is kept under cs:pins-old:<id>. A pin whose clause is gone keeps its text and shows up as
+  // "could not be found" in the list, like any other annotation.
+  function migratePins(id, ctx) {
+    const pins = kv.get('cs:pins:' + id, []);
+    if (!Array.isArray(pins) || !pins.length) return 0;
+    let n = 0;
+    for (const p of pins) {
+      if (!p || !Number.isInteger(p.i) || p.i < 0 || typeof p.text !== 'string') continue;
+      const cl = state.clauses[p.i], mine = cl && !p.orphan ? M.clauseText(cl) : null;
+      const ok = mine != null && M.quote(state.clauses, { i: p.i, o: 0 }, { i: p.i, o: mine.length }) === p.text.replace(/\s+/g, ' ').trim();
+      const o = ok ? mine.length : p.text.length;
+      if (state.anns.some((a) => a.line && a.s.i === p.i && a.e.i === p.i)) continue;
+      const a = { id: newId(), s: { i: p.i, o: 0 }, e: { i: p.i, o }, text: ok ? M.quote(state.clauses, { i: p.i, o: 0 }, { i: p.i, o }) : p.text.replace(/\s+/g, ' ').trim(), c: 'marker', note: '', t: p.t || Date.now(), line: true };
+      if (!ok && ctx && ctx.lost) ctx.lost.add(a.id);
+      state.anns.push(a); n++;
+    }
+    kv.set('cs:pins-old:' + id, pins); kv.set('cs:pins:' + id, []);
+    if (n) saveAnns();
+    return n;
   }
 
   /* ================= Highlights & notes ================= */
@@ -704,20 +724,41 @@
     toast(msg || (gone.c ? 'Highlight removed' : 'Note deleted'), 'Undo', () => { if (!findAnn(gone.id)) addAnn(gone); });
   }
   function refreshAnnSheet() { if (openId === 'pins') buildAnns(); }
+  // A line highlight over clauses si..ei (whole clauses). Repaints; saving is the caller's job (a drag saves once, at its end).
+  function setLines(a, si, ei) {
+    const last = state.clauses.length - 1;
+    si = Math.max(0, Math.min(si, last)); ei = Math.max(si, Math.min(ei, last));
+    const before = clone(a);
+    a.s = { i: si, o: 0 }; a.e = { i: ei, o: clauseLen(ei) };
+    a.text = M.quote(state.clauses, a.s, a.e); a.t = Date.now();
+    repaint(before, a);
+  }
 
   /* ---- The highlight bar: shown under a text selection, or over a highlight that was tapped ---- */
   // It sits below the selection where there is room, so the iOS edit menu (above it) stays clear.
+  // Over a line highlight it also has Extend up / down, and two handles appear on the block's edges.
   const bar = { el: $('selbar'), mode: null, sel: null, id: null };
   const BAR_ICONS = {
     note: M.NOTE_SVG,
     copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>',
     del: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/></svg>',
+    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/></svg>',
+    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13M6.5 12.5L12 18l5.5-5.5"/></svg>',
+    line: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="8" rx="2.5"/></svg>',
   };
-  function barHTML(cur, withDel) {
-    return M.COLORS.map(([c, name, hex]) => `<button class="swb" data-color="${c}" aria-label="${name} highlight" aria-pressed="${cur === c}" style="--c:${hex}"><i></i></button>`).join('') +
-      '<span class="sep" aria-hidden="true"></span>' +
-      `<button data-act="note" aria-label="Note"${withDel ? '' : ' class="lbl"'}>${BAR_ICONS.note}${withDel ? '' : '<span>Note</span>'}</button><button data-act="copy" aria-label="Copy">${BAR_ICONS.copy}</button>` +
-      (withDel ? `<button data-act="del" class="del" aria-label="Remove highlight">${BAR_ICONS.del}</button>` : '');
+  function barHTML(a) {
+    const cur = a ? a.c : null;
+    const colors = M.COLORS.map(([c, name, hex]) => `<button class="swb" data-color="${c}" aria-label="${esc(M.colorName(c))}" title="${esc(M.colorName(c))}" aria-pressed="${cur === c}" style="--c:${hex}"><i></i></button>`).join('');
+    const main = colors + '<span class="sep" aria-hidden="true"></span>' +
+      `<button data-act="note" aria-label="Note">${BAR_ICONS.note}</button><button data-act="copy" aria-label="Copy">${BAR_ICONS.copy}</button>`;
+    if (!a) return `<div class="brow">${main}</div>`;
+    const n = a.line ? a.e.i - a.s.i + 1 : 0;
+    const cap = `<div class="cap" style="--c:${swatch(a.c) || 'var(--faint)'}"><i></i><span>${a.c ? esc(M.colorName(a.c)) : 'Note'}</span><em>${a.line ? n + (n === 1 ? ' line' : ' lines') : 'Highlight'}</em></div>`;
+    const r2 = (a.line
+      ? `<button data-act="up" class="lbl" aria-label="Extend up one line">${BAR_ICONS.up}<span>Up</span></button><button data-act="down" class="lbl" aria-label="Extend down one line">${BAR_ICONS.down}<span>Down</span></button>`
+      : `<button data-act="whole" class="lbl" aria-label="Highlight the whole line">${BAR_ICONS.line}<span>Whole line</span></button>`) +
+      `<button data-act="del" class="del" aria-label="Remove highlight">${BAR_ICONS.del}</button>`;
+    return cap + `<div class="brow">${main}</div><div class="brow r2">${r2}</div>`;
   }
   function barRects() {
     if (bar.mode === 'hl') return M.rects(document, bar.id);
@@ -729,11 +770,13 @@
     const rs = barRects(); if (!rs.length) { hideBar(); return; }
     const el = bar.el, bw = el.offsetWidth, bh = el.offsetHeight;
     const first = rs[0], last = rs[rs.length - 1];
+    const a = bar.mode === 'hl' ? findAnn(bar.id) : null, lineMode = !!(a && a.line);
+    const gap = lineMode ? 34 : 16; // line highlights have handles at their edges: keep clear of them
     const topMin = (state.chromeHidden ? $('sbar').offsetHeight : $('top').getBoundingClientRect().bottom) + 8;
     const pill = $('pill').getBoundingClientRect();
     const botMax = (state.chromeHidden ? scroller.clientHeight - 16 : pill.top - 10);
-    let y = last.bottom + 16;
-    if (y + bh > botMax) y = first.top - bh - 16;
+    let y = last.bottom + gap;
+    if (y + bh > botMax) y = first.top - bh - gap;
     y = Math.max(topMin, Math.min(y, botMax - bh));
     const cx = (bar.mode === 'sel' ? last.left + last.width / 2 : (first.left + last.right) / 2);
     const x = Math.max(8, Math.min(innerWidth - bw - 8, cx - bw / 2));
@@ -741,23 +784,79 @@
     // The little pointer aims at the selection; it flips to the bottom edge when the bar sits above it.
     el.classList.toggle('above', y + bh <= first.top);
     el.style.setProperty('--ax', Math.round(Math.max(18, Math.min(bw - 18, cx - x))) + 'px');
+    placeHandles(a);
   }
   function showBar(mode, data) {
     bar.mode = mode; bar.sel = mode === 'sel' ? data : null; bar.id = mode === 'hl' ? data : null;
     const a = mode === 'hl' ? findAnn(data) : null;
-    bar.el.innerHTML = barHTML(a ? a.c : null, !!a);
+    bar.el.innerHTML = barHTML(a);
     bar.el.classList.add('show');
     placeBar();
   }
-  function hideBar() { bar.mode = null; bar.sel = null; bar.id = null; bar.el.classList.remove('show'); }
+  function hideBar() { bar.mode = null; bar.sel = null; bar.id = null; bar.el.classList.remove('show'); $('lhandles').classList.remove('show'); }
   function showHlBar(id) { if (findAnn(id)) showBar('hl', id); }
+
+  /* ---- Handles on a line highlight: drag one to stretch the block clause by clause ---- */
+  const handles = $('lhandles');
+  function placeHandles(a) {
+    if (!a || !a.line || bar.mode !== 'hl') { handles.classList.remove('show'); return; }
+    const rs = M.rects(document, a.id).filter((r) => r.width && r.height);
+    if (!rs.length) { handles.classList.remove('show'); return; }
+    const first = rs[0], last = rs[rs.length - 1];
+    const pos = (btn, x, y) => { btn.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
+    const hs = handles.querySelectorAll('button');
+    pos(hs[0], Math.max(14, first.left - 4), first.top - 9);
+    pos(hs[1], Math.min(innerWidth - 14, last.right + 4), last.bottom + 9);
+    handles.classList.add('show');
+  }
+  let drag = null;
+  handles.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button'); if (!b || !bar.id) return;
+    const a = findAnn(bar.id); if (!a || !a.line) return;
+    e.preventDefault(); e.stopPropagation();
+    try { b.setPointerCapture(e.pointerId); } catch {}
+    drag = { id: a.id, end: b.dataset.end, b, x: e.clientX, y: e.clientY, raf: 0, moved: false };
+    b.classList.add('drag'); bar.el.classList.remove('show');
+    const tick = () => { if (!drag) return; dragStep(); drag.raf = requestAnimationFrame(tick); };
+    drag.raf = requestAnimationFrame(tick);
+  });
+  handles.addEventListener('pointermove', (e) => { if (drag) { drag.x = e.clientX; drag.y = e.clientY; } });
+  const dragEnd = () => {
+    if (!drag) return;
+    const d = drag; drag = null; cancelAnimationFrame(d.raf); d.b.classList.remove('drag');
+    saveAnns(); refreshAnnSheet();
+    if (findAnn(d.id)) showBar('hl', d.id);
+  };
+  handles.addEventListener('pointerup', dragEnd); handles.addEventListener('pointercancel', dragEnd);
+  // One animation frame of a drag: scroll when the finger is near an edge, then snap the dragged end to the clause under it.
+  function dragStep() {
+    const a = findAnn(drag.id); if (!a) return;
+    const topEdge = $('sbar').offsetHeight + 70, botEdge = innerHeight - 90;
+    const speed = drag.y < topEdge ? -Math.min(16, (topEdge - drag.y) / 5) : drag.y > botEdge ? Math.min(16, (drag.y - botEdge) / 5) : 0;
+    if (speed) { state.progScrollUntil = Date.now() + 300; scroller.scrollTop += speed; }
+    // The knob sits just outside the block, at its edge: look a little inside it, mid-column (only the height matters).
+    const hy = drag.y + (drag.end === 's' ? 16 : -16);
+    const el = document.elementsFromPoint(Math.round(innerWidth * 0.55), hy).map((n) => n.closest && n.closest('.cl')).find((n) => n && n.dataset.i != null);
+    if (!el) return;
+    const i = +el.dataset.i;
+    if (drag.end === 's') { if (i !== a.s.i && i <= a.e.i) { setLines(a, i, a.e.i); drag.moved = true; } }
+    else if (i !== a.e.i && i >= a.s.i) { setLines(a, a.s.i, i); drag.moved = true; }
+    placeHandles(a);
+  }
+  // Keep a newly reached clause on screen (extend buttons).
+  function keepVisible(i) {
+    const r = state.clauses[i].getBoundingClientRect();
+    const top = $('top').getBoundingClientRect().bottom + 12, bot = $('pill').getBoundingClientRect().top - 12;
+    const d = r.top < top ? r.top - top : r.bottom > bot ? r.bottom - bot : 0;
+    if (d) { state.progScrollUntil = Date.now() + 700; scroller.scrollBy({ top: d, behavior: reduceMotion() ? 'auto' : 'smooth' }); }
+  }
 
   // Text selection in the book -> anchor -> bar. Debounced: iOS fires this many times while the
   // handles are dragged.
   let selT = null;
   document.addEventListener('selectionchange', () => { clearTimeout(selT); selT = setTimeout(onSelection, 200); });
   function onSelection() {
-    if (openId || !state.book) return;
+    if (openId || noteCtx || !state.book) return;
     const sel = getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) { if (bar.mode === 'sel') hideBar(); return; }
     const r = sel.getRangeAt(0);
@@ -774,11 +873,11 @@
     const a = id ? findAnn(id) : null;
     const text = a ? a.text : sel ? sel.text : '';
     if (b.dataset.color) {
-      const c = b.dataset.color;
-      if (a) { updateAnn(a.id, (x) => { x.c = c; }); hideBar(); return; }
+      const c = b.dataset.color; useColor(c);
+      if (a) { updateAnn(a.id, (x) => { x.c = c; }); if (a.line) showBar('hl', a.id); else hideBar(); return; }
       if (!sel) return;
       // Re-colouring a selection that lies inside one highlight changes that highlight.
-      const inside = state.anns.find((x) => x.c && cmpPt(x.s, sel.s) <= 0 && cmpPt(sel.e, x.e) <= 0);
+      const inside = state.anns.find((x) => x.c && !x.line && cmpPt(x.s, sel.s) <= 0 && cmpPt(sel.e, x.e) <= 0);
       if (inside) updateAnn(inside.id, (x) => { x.c = c; });
       else addAnn({ id: newId(), s: sel.s, e: sel.e, text: sel.text, c, note: '', t: Date.now() });
       clearSelection(); hideBar(); return;
@@ -786,7 +885,11 @@
     const act = b.dataset.act;
     if (act === 'copy') { copyText(text); if (mode === 'sel') clearSelection(); hideBar(); return; }
     if (act === 'note') { if (a) openNote({ id: a.id }); else if (sel) { clearSelection(); openNote({ pending: sel }); } return; }
-    if (act === 'del' && a) { hideBar(); removeAnn(a.id); }
+    if (act === 'del' && a) { hideBar(); removeAnn(a.id); return; }
+    if (!a) return;
+    if (act === 'up' && a.s.i > 0) { setLines(a, a.s.i - 1, a.e.i); saveAnns(); refreshAnnSheet(); keepVisible(a.s.i); showBar('hl', a.id); }
+    else if (act === 'down' && a.e.i < state.clauses.length - 1) { setLines(a, a.s.i, a.e.i + 1); saveAnns(); refreshAnnSheet(); keepVisible(a.e.i); showBar('hl', a.id); }
+    else if (act === 'whole') { updateAnn(a.id, (x) => { x.s = { i: x.s.i, o: 0 }; x.e = { i: x.e.i, o: clauseLen(x.e.i) }; x.text = M.quote(state.clauses, x.s, x.e); x.line = true; }); showBar('hl', a.id); }
   });
   const cmpPt = (p, q) => p.i - q.i || p.o - q.o;
   function clearSelection() { const s = getSelection(); if (s) s.removeAllRanges(); }
@@ -802,70 +905,137 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
   }
 
-  /* ---- Note editor ----
-     A tall sheet whose text field sits near its top, so the iOS keyboard never covers it; Save is in the
-     head, above the keyboard. Opened from the bar, a note marker in the text, or the Annotations list. */
-  let noteCtx = null;
+  /* ---- Note card ----
+     A compact card docked directly above the keyboard, with the highlighted text quoted at the top. It is
+     not a sheet: it is positioned from the visual viewport (the part of the screen the keyboard leaves), the
+     field is focused without scrolling, and the page is put back at 0 if iOS moves it, so opening the
+     keyboard never pushes the app. Autosaves as you type; Done (or a tap outside) just closes it. An empty
+     note means no note. Opened from the bar, a note marker in the text, or the Annotations list. */
+  let noteCtx = null, noteT = null, noteDockT = null;
+  const card = $('notecard'), nta = $('noteText');
   function openNote(ctx) {
     hideBar();
     const a = ctx.id ? findAnn(ctx.id) : null;
     if (ctx.id && !a) return;
-    const back = openId === 'pins' ? 'pins' : null;
-    noteCtx = { id: a ? a.id : null, pending: ctx.pending || null, c: a ? a.c : (ctx.c || null), back };
-    $('noteTitle').textContent = a && a.note ? 'Edit note' : 'Add note';
+    if (noteCtx) closeNote();
+    noteCtx = { id: a ? a.id : null, pending: ctx.pending || null, c: a ? a.c : (ctx.c || null) };
     $('noteQuote').textContent = a ? a.text : ctx.pending.text;
-    $('noteText').value = a ? a.note || '' : '';
-    $('noteDel').hidden = !(a && a.note);
-    $('noteDel').textContent = 'Delete note';
+    nta.value = a ? a.note || '' : '';
+    $('noteColors').hidden = true; $('noteColorBtn').setAttribute('aria-expanded', 'false');
     paintNoteColors();
-    openSheet('note');
-    const t = $('noteText'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+    sizeNote();
+    card.classList.add('open'); card.setAttribute('aria-hidden', 'false'); document.body.classList.add('note-open');
+    noteCtx.expect = true; dockNote();
+    nta.focus({ preventScroll: true }); nta.setSelectionRange(nta.value.length, nta.value.length);
+    resetPage();
+    // If no keyboard shows up (a hardware keyboard, a desktop), settle at the bottom of the screen.
+    clearTimeout(noteDockT); noteDockT = setTimeout(() => { if (noteCtx) { noteCtx.expect = false; dockNote(); } }, 700);
   }
+  function closeNote() {
+    if (!noteCtx) return;
+    clearTimeout(noteT); clearTimeout(noteDockT);
+    saveNote();
+    const ctx = noteCtx; noteCtx = null;
+    const a = ctx.id && findAnn(ctx.id);
+    card.classList.remove('open'); card.setAttribute('aria-hidden', 'true'); document.body.classList.remove('note-open');
+    if (document.activeElement === nta) nta.blur();
+    resetPage();
+    // A note on a passage with no colour whose text was cleared is no annotation at all.
+    if (a && !a.c && !a.note) removeAnn(a.id, 'Note removed');
+    else refreshAnnSheet();
+  }
+  // Write the field to the annotation (while typing after a pause, and when the card closes).
+  function saveNote() {
+    if (!noteCtx) return;
+    const txt = nta.value.replace(/^\s+|\s+$/g, ''), c = noteCtx;
+    if (c.id) {
+      const a = findAnn(c.id); if (!a || a.note === txt) return;
+      a.note = txt; a.t = Date.now(); saveAnns(); repaint(a);
+    } else if (c.pending && (txt || c.c)) {
+      const a = { id: newId(), s: c.pending.s, e: c.pending.e, text: c.pending.text, c: c.c, note: txt, t: Date.now() };
+      state.anns.push(a); saveAnns(); repaint(a); c.id = a.id; c.pending = null;
+    }
+  }
+  nta.addEventListener('input', () => { sizeNote(); clearTimeout(noteT); noteT = setTimeout(saveNote, 300); });
+  // The field grows with its text, up to about five lines, then scrolls.
+  function sizeNote() { nta.style.height = 'auto'; nta.style.height = Math.min(nta.scrollHeight, 132) + 'px'; }
   function paintNoteColors() {
     const c = noteCtx.c;
     $('noteQuote').style.setProperty('--hlbar', c ? swatch(c) : 'var(--faint)');
-    const sw = (id, name, color) => `<button role="radio" data-ncolor="${id}" aria-checked="${(c || '') === id}" aria-label="${name}" class="${(c || '') === id ? 'on' : ''}"><i style="background:${color}"></i></button>`;
-    $('noteColors').innerHTML = sw('', 'No colour', 'transparent') + M.COLORS.map(([id, name, hex]) => sw(id, name + ' highlight', hex)).join('');
+    const dot = $('noteColorBtn').querySelector('i');
+    dot.className = c ? '' : 'none'; dot.style.background = c ? swatch(c) : '';
+    $('noteColorName').textContent = c ? M.colorName(c) : 'No colour';
+    const sw = (id, name, color) => `<button role="radio" data-ncolor="${id}" aria-checked="${(c || '') === id}" aria-label="${esc(name)}" title="${esc(name)}" class="${(c || '') === id ? 'on' : ''}"><i style="background:${color}"></i></button>`;
+    $('noteColors').innerHTML = sw('', 'No colour', 'transparent') + M.COLORS.map(([id, name, hex]) => sw(id, M.colorName(id), hex)).join('');
   }
-  $('noteColors').addEventListener('click', (e) => { const b = e.target.closest('[data-ncolor]'); if (!b || !noteCtx) return; noteCtx.c = b.dataset.ncolor || null; paintNoteColors(); });
-  function leaveNote() {
-    const back = noteCtx && noteCtx.back; noteCtx = null;
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    if (back) openSheet(back); else closeSheet();
-  }
-  $('noteCancel').onclick = () => leaveNote();
-  $('noteSave').onclick = () => {
-    if (!noteCtx) return;
-    const txt = $('noteText').value.replace(/^\s+|\s+$/g, ''), { id, pending, c } = noteCtx;
-    if (id) {
-      if (!txt && !c) { leaveNote(); removeAnn(id, 'Note deleted'); return; }
-      updateAnn(id, (a) => { a.note = txt; a.c = c; });
-    } else if (pending && (txt || c)) {
-      addAnn({ id: newId(), s: pending.s, e: pending.e, text: pending.text, c, note: txt, t: Date.now() });
-    }
-    leaveNote();
-    if (txt) toast('Note saved');
-  };
+  $('noteColorBtn').addEventListener('click', () => {
+    const h = !$('noteColors').hidden; $('noteColors').hidden = h; $('noteColorBtn').setAttribute('aria-expanded', String(!h)); dockNote();
+  });
+  $('noteColors').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ncolor]'); if (!b || !noteCtx) return;
+    const c = b.dataset.ncolor || null; noteCtx.c = c; if (c) useColor(c);
+    if (noteCtx.id) { const a = findAnn(noteCtx.id); if (a) { a.c = c; a.t = Date.now(); saveAnns(); repaint(a); } }
+    else if (c && noteCtx.pending) { saveNote(); }
+    paintNoteColors();
+  });
+  // Buttons on the card keep the keyboard up (the field stays focused).
+  for (const ev of ['pointerdown', 'mousedown']) card.addEventListener(ev, (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  $('noteSave').onclick = () => { const had = nta.value.trim(); closeNote(); if (had) toast('Note saved'); };
+  $('nscrim').addEventListener('click', () => closeNote());
   $('noteDel').onclick = () => {
-    const id = noteCtx && noteCtx.id; const a = id && findAnn(id); if (!a) return;
+    if (!noteCtx) return;
+    const id = noteCtx.id, a = id && findAnn(id);
+    nta.value = ''; clearTimeout(noteT);
+    if (!a) { closeNote(); return; }
     const before = clone(a);
-    leaveNote();
-    if (a.c) { updateAnn(id, (x) => { x.note = ''; }); toast('Note deleted', 'Undo', () => updateAnn(id, (x) => { x.note = before.note; })); }
-    else removeAnn(id, 'Note deleted');
+    closeNote();
+    // A note with a colour keeps its highlight; one without is removed by closeNote (with its own Undo).
+    if (before.c) toast('Note deleted', 'Undo', () => updateAnn(id, (x) => { x.note = before.note; }));
   };
+  // Put the card's bottom edge on the top of the keyboard. iOS reports the keyboard by shrinking the
+  // visual viewport (and may pan it); the card follows the visual viewport, never the layout one.
+  const EST_KB = () => Math.round(Math.min(innerHeight * 0.4, 340));
+  function appHeight() { const v = html.style.getPropertyValue('--app-h'); return /px$/.test(v) ? parseFloat(v) : innerHeight; }
+  function dockNote() {
+    if (!noteCtx) return;
+    const vv = window.visualViewport, appH = appHeight();
+    const real = vv && innerHeight - vv.height > 80;
+    let y, avail;
+    if (real) { noteCtx.expect = false; y = vv.offsetTop + vv.height - 8; avail = vv.height; card.classList.remove('low'); }
+    else if (noteCtx.expect) { y = appH - EST_KB(); avail = EST_KB() * 1.9; card.classList.remove('low'); }
+    else { y = appH; avail = innerHeight; card.classList.add('low'); }
+    html.style.setProperty('--ny', Math.round(y) + 'px');
+    html.style.setProperty('--nmax', Math.max(150, Math.round(avail - (real ? 24 : 70))) + 'px');
+  }
+  // iOS may scroll the page itself to show the field: put it back.
+  function resetPage() {
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    const se = document.scrollingElement; if (se && (se.scrollTop || se.scrollLeft)) { se.scrollTop = 0; se.scrollLeft = 0; }
+    if (document.body.scrollTop) document.body.scrollTop = 0;
+  }
+  addEventListener('scroll', () => { if (noteCtx) resetPage(); }, { passive: true });
+  document.addEventListener('scroll', () => { if (noteCtx) resetPage(); }, { passive: true });
+  // A stray touch on the card's quote or buttons never scrolls the page behind.
+  card.addEventListener('touchmove', (e) => { if (!e.target.closest('textarea')) e.preventDefault(); }, { passive: false });
 
-  /* ---- Annotations sheet: pins, highlights and notes in book order, grouped by chapter ---- */
-  const FILTERS = [['all', 'All'], ['hl', 'Highlights'], ['notes', 'Notes'], ['pins', 'Pins']];
+  /* ---- Annotations sheet: highlights and notes, grouped by chapter, with filters, search and sort ---- */
   function annItems() {
     const out = [];
-    for (const a of state.anns) out.push({ kind: a.c ? 'hl' : 'note', key: 'a:' + a.id, i: a.s.i, o: a.s.o, a, text: a.text, note: a.note || '', c: a.c });
-    for (const p of state.pins) out.push({ kind: 'pin', key: 'p:' + p.i + (p.orphan ? 'o' : ''), i: p.i, o: -1, p, text: p.text, note: '' });
+    for (const a of state.anns) out.push({ kind: a.c ? 'hl' : 'note', key: 'a:' + a.id, i: a.s.i, o: a.s.o, a, text: a.text, note: a.note || '', c: a.c, t: a.t || 0 });
     return out.sort((x, y) => x.i - y.i || x.o - y.o);
   }
-  const passes = (it, f) => f === 'all' || (f === 'hl' && it.kind === 'hl') || (f === 'notes' && !!it.note) || (f === 'pins' && it.kind === 'pin');
+  // The type filter (All / Notes / Highlights) and the colour filter apply together; the search matches
+  // the highlighted text and the note.
+  const passesType = (it, f) => f === 'all' || (f === 'hl' && it.kind === 'hl') || (f === 'notes' && !!it.note);
+  function visibleItems(items) {
+    const q = state.annQuery.trim().toLowerCase();
+    let out = items.filter((it) => passesType(it, state.annFilter) && (!state.annColor || it.c === state.annColor) &&
+      (!q || it.text.toLowerCase().includes(q) || it.note.toLowerCase().includes(q)));
+    if (state.annSort === 'recent') out = out.slice().sort((x, y) => y.t - x.t);
+    return out;
+  }
   const chapterOf = (i) => { const cl = state.clauses[i]; const ch = cl && cl.closest('.chapter'); return ch ? +ch.dataset.ch : 0; };
   const sectionOf = (i) => { const cl = state.clauses[i]; if (!cl) return ''; const hk = headingFor(cl); const h = hk >= 0 ? state.headings[hk] : null; return h && h.tagName !== 'H1' ? h.textContent : ''; };
-  const PIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10v17l-5-3.6-5 3.6z"/></svg>';
   // "now", "5 min", "3 h", "2 d", "4 w", or a date.
   function ago(t) {
     if (!t) return '';
@@ -877,31 +1047,44 @@
     if (m < 525600) return Math.round(m / 10080) + ' w';
     return new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
   }
+  const PENCIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16.5 4.5a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L9 18z"/><path d="M14.5 6.5l3 3"/></svg>';
   function buildAnns() {
-    const f = state.annFilter;
-    if (!state.book) { $('annKick').textContent = 'Annotations'; $('annChips').innerHTML = ''; $('annExport').hidden = true; $('pinsBody').innerHTML = emptyHint('pin', 'No book open', 'Open a book from the library to keep highlights, notes and pins.'); return; }
+    if (!state.book) { $('annKick').textContent = 'Annotations'; $('annChips').innerHTML = ''; $('annExport').hidden = true; $('annNames').hidden = true; $('pinsBody').innerHTML = emptyHint('note', 'No book open', 'Open a book from the library to keep highlights and notes.'); return; }
     const items = annItems();
     $('annKick').textContent = `${state.book.title} · ${items.length} mark${items.length === 1 ? '' : 's'}`;
-    $('annExport').hidden = !items.length;
-    $('annChips').innerHTML = FILTERS.map(([id, t]) => { const n = items.filter((it) => passes(it, id)).length; return `<button role="radio" data-f="${id}" aria-checked="${f === id}" class="${f === id ? 'on' : ''}"><span>${t}<small>${n}</small></span></button>`; }).join('');
-    const shown = items.filter((it) => passes(it, f));
-    if (!items.length) { $('pinsBody').innerHTML = emptyHint('pin', 'Nothing saved yet', 'Select words to highlight them or add a note (press and hold on iPhone). <b>Double-tap</b> a clause to pin it.'); return; }
-    if (!shown.length) { $('pinsBody').innerHTML = emptyHint('pin', { hl: 'No highlights yet', notes: 'No notes yet', pins: 'No pins yet' }[f], f === 'pins' ? '<b>Double-tap</b> a clause to pin it.' : 'Select words in the book to start.'); return; }
-    // Grouped by chapter, each group headed by its number, title and count.
+    $('annSortT').textContent = state.annSort === 'recent' ? 'Recent' : 'Book';
+    const f = state.annFilter, cs = state.annColor;
+    // Type chips, a divider, then the colours in use (named as you named them) and a pencil to rename them.
+    const typed = items.filter((it) => !cs || it.c === cs);
+    let h = [['all', 'All'], ['notes', 'Notes'], ['hl', 'Highlights']].map(([id, t]) => `<button role="radio" data-f="${id}" aria-checked="${f === id}" class="${f === id ? 'on' : ''}"><span>${t}<small>${typed.filter((it) => passesType(it, id)).length}</small></span></button>`).join('');
+    const used = M.COLORS.filter(([c]) => items.some((it) => it.c === c) || c === cs);
+    if (used.length) h += '<span class="sp" aria-hidden="true"></span>' + used.map(([c, , hex]) => `<button class="cc${cs === c ? ' on' : ''}" data-c="${c}" aria-pressed="${cs === c}" style="--c:${hex}"><span><i></i>${esc(M.colorName(c))}<small>${items.filter((it) => it.c === c && passesType(it, f)).length}</small></span></button>`).join('');
+    h += `<button class="ed" id="annNameBtn" aria-label="Name your colours" aria-expanded="${!$('annNames').hidden}"><span>${PENCIL}</span></button>`;
+    $('annChips').innerHTML = h;
+    const shown = visibleItems(items);
+    $('annExport').hidden = !shown.length;
+    buildAnnList(items, shown);
+  }
+  function buildAnnList(items, shown) {
+    items = items || annItems(); shown = shown || visibleItems(items);
+    if (!items.length) { $('pinsBody').innerHTML = emptyHint('note', 'Nothing saved yet', 'Double-tap a line to highlight it, or press and hold to select words. Tap a highlight to add a note, change its colour or extend it.'); return; }
+    if (!shown.length) { $('pinsBody').innerHTML = emptyHint('note', state.annQuery.trim() ? 'No matches' : { hl: 'No highlights here', notes: 'No notes here', all: 'Nothing here' }[state.annFilter], 'Try another word, or clear the filters.'); return; }
+    // Grouped by chapter (in book order), each group headed by its number, title and count.
     const groups = [];
-    for (const it of shown) { const ch = chapterOf(it.i); let g = groups[groups.length - 1]; if (!g || g.ch !== ch) groups.push((g = { ch, items: [] })); g.items.push(it); }
+    for (const it of shown) { const ch = chapterOf(it.i); let g = groups.find((x) => x.ch === ch); if (!g) groups.push((g = { ch, items: [] })); g.items.push(it); }
+    groups.sort((x, y) => x.ch - y.ch);
     let h = '';
     for (const g of groups) {
       h += `<h3 class="annch"><b>${nn(g.ch + 1)}</b><span>${esc(state.book.chapters[g.ch] ? state.book.chapters[g.ch].title : '')}</span><em>${nn(g.items.length)}</em></h3><ul class="list annlist">`;
       for (const it of g.items) {
-        const sec = sectionOf(it.i), rec = it.a || it.p;
-        const kindLabel = it.kind === 'pin' ? 'Pin' : it.kind === 'note' ? 'Note' : (it.note ? 'Note' : `${M.colorName(it.c)} highlight`);
-        const edge = it.kind === 'hl' ? swatch(it.c) : it.kind === 'pin' ? 'var(--accent)' : 'var(--faint)';
-        h += `<li class="ann k-${it.kind}${rec.orphan ? ' orphan' : ''}" style="--hlbar:${edge}">${it.kind === 'pin' ? PIN_SVG.replace('<svg', '<svg class="pinmark"') : ''}<div class="main" data-i="${it.i}">` +
+        const sec = sectionOf(it.i), rec = it.a;
+        const kindLabel = it.kind === 'note' ? 'Note' : (it.note ? 'Note · ' : '') + M.colorName(it.c) + (it.a.line ? ' line' : '');
+        const edge = it.kind === 'hl' ? swatch(it.c) : 'var(--faint)';
+        h += `<li class="ann k-${it.kind}${rec.orphan ? ' orphan' : ''}" style="--hlbar:${edge}"><div class="main" data-i="${it.i}">` +
           `<div class="q">${esc(it.text)}</div>` +
           (it.note ? `<div class="anote">${esc(it.note)}</div>` : '') +
           (rec.orphan ? '<div class="sub">This passage could not be found in the text any more.</div>' : '') +
-          `<div class="loc"><span class="kind">${kindLabel}</span>${sec ? `<span>${esc(sec)}</span>` : ''}${rec.t ? `<span>${ago(rec.t)}</span>` : ''}</div>` +
+          `<div class="loc"><span class="kind">${esc(kindLabel)}</span>${sec ? `<span>${esc(sec)}</span>` : ''}${rec.t ? `<span>${ago(rec.t)}</span>` : ''}</div>` +
           `</div><div class="acts"><button class="x" data-note="${it.key}" aria-label="${it.note ? 'Edit note' : 'Add note'}">${M.NOTE_SVG}</button>` +
           `<button class="x" data-del="${it.key}" aria-label="Delete">${X_ICON}</button></div></li>`;
       }
@@ -910,40 +1093,47 @@
     $('pinsBody').innerHTML = h;
   }
   const buildPins = buildAnns;
-  $('annChips').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; state.annFilter = b.dataset.f; buildAnns(); });
+  $('annChips').addEventListener('click', (e) => {
+    if (e.target.closest('#annNameBtn')) { toggleNames(); return; }
+    const t = e.target.closest('[data-f]'), c = e.target.closest('[data-c]');
+    if (t) state.annFilter = t.dataset.f;
+    else if (c) state.annColor = state.annColor === c.dataset.c ? null : c.dataset.c;
+    else return;
+    buildAnns();
+  });
+  let annQT = null;
+  $('annQ').addEventListener('input', () => { clearTimeout(annQT); annQT = setTimeout(() => { state.annQuery = $('annQ').value; buildAnns(); }, 120); });
+  $('annSort').addEventListener('click', () => { state.annSort = state.annSort === 'recent' ? 'book' : 'recent'; kv.set('cs:annsort', state.annSort); buildAnns(); });
+  // Naming the colours: "Question", "Idea"... They show wherever a colour is picked, in the filter, and in the export.
+  function toggleNames() {
+    const box = $('annNames');
+    if (!box.hidden) { box.hidden = true; buildAnns(); return; }
+    box.innerHTML = '<p>Give each colour a meaning, such as Question or Idea. The names show wherever you pick a colour.</p>' +
+      M.COLORS.map(([c, , hex]) => `<label class="nrowc" style="--c:${hex}"><i></i><input data-cn="${c}" maxlength="24" placeholder="${esc(M.defaultName(c))}" value="${esc(M.isCustom(c) ? M.colorName(c) : '')}" aria-label="Name for ${esc(M.defaultName(c))}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>`).join('') +
+      '<button class="pbtn" id="annNamesDone">Done</button>';
+    box.hidden = false; buildAnns();
+  }
+  $('annNames').addEventListener('input', (e) => {
+    if (!e.target.closest('[data-cn]')) return;
+    const names = {}; $('annNames').querySelectorAll('[data-cn]').forEach((x) => { if (x.value.trim()) names[x.dataset.cn] = x.value; });
+    M.setNames(names); kv.set('cs:colornames', names);
+  });
+  $('annNames').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
+  $('annNames').addEventListener('click', (e) => { if (e.target.closest('#annNamesDone')) toggleNames(); });
   $('pinsBody').addEventListener('click', (e) => {
     const del = e.target.closest('[data-del]');
-    if (del) {
-      const [k, v] = del.dataset.del.split(':');
-      if (k === 'a') { removeAnn(v); return; }
-      // "p:12", or "p:12o" for a pin whose clause could not be found after an edit of the book.
-      const i = parseInt(v, 10), orphan = /o$/.test(v), cl = orphan ? null : state.clauses[i];
-      const gone = state.pins.find((p) => p.i === i && !!p.orphan === orphan);
-      state.pins = state.pins.filter((p) => p !== gone); savePins(); if (cl) cl.classList.remove('pinned');
-      buildAnns();
-      if (gone) toast('Pin removed', 'Undo', () => { if (!state.pins.includes(gone)) { state.pins.push(gone); state.pins.sort((a, b) => a.i - b.i); savePins(); if (cl) cl.classList.add('pinned'); refreshAnnSheet(); } });
-      return;
-    }
+    if (del) { removeAnn(del.dataset.del.split(':')[1]); return; }
     const nb = e.target.closest('[data-note]');
-    if (nb) {
-      const [k, v] = nb.dataset.note.split(':');
-      if (k === 'a') { openNote({ id: v }); return; }
-      // A note on a pinned clause: a note without colour over the whole clause (reused if there is one).
-      const i = +v, cl = /o$/.test(v) ? null : state.clauses[i]; if (!cl) return;
-      const len = M.clauseText(cl).length;
-      const had = state.anns.find((a) => !a.c && a.s.i === i && a.e.i === i && a.s.o === 0 && a.e.o === len);
-      if (had) openNote({ id: had.id });
-      else openNote({ pending: { s: { i, o: 0 }, e: { i, o: len }, text: M.quote(state.clauses, { i, o: 0 }, { i, o: len }) } });
-      return;
-    }
+    if (nb) { openNote({ id: nb.dataset.note.split(':')[1] }); return; }
     const m = e.target.closest('.main');
     if (m) jumpWithReturn(+m.dataset.i);
   });
 
-  /* ---- Export as Markdown: share sheet where there is one, else the clipboard, else a download ---- */
+  /* ---- Export as Markdown (what the filters show): share sheet where there is one, else the clipboard, else a download ---- */
   function annotationsMarkdown() {
     const groups = [];
-    for (const it of annItems()) {
+    // In book order, grouped by chapter, whatever the list's sort is.
+    for (const it of visibleItems(annItems()).sort((x, y) => x.i - y.i || x.o - y.o)) {
       const ch = state.book.chapters[chapterOf(it.i)], title = ch ? ch.title : '';
       let g = groups[groups.length - 1];
       if (!g || g.chapter !== title) groups.push((g = { chapter: title, items: [] }));
@@ -970,6 +1160,13 @@
     else fallback();
   }
   $('annExport').onclick = exportAnns;
+
+  /* ---- "Back to where you stopped": the most recent line highlight ---- */
+  $('btnStop').addEventListener('click', () => {
+    const last = state.anns.filter((a) => a.line && !a.orphan).sort((x, y) => y.t - x.t)[0];
+    if (!last) { toast('Double-tap a line to mark where you stopped'); return; }
+    jumpWithReturn(last.s.i);
+  });
 
   /* ================= Jump with "return to previous spot" ================= */
   function jumpWithReturn(i) {
@@ -1335,7 +1532,7 @@
       if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.querySelector('span').textContent = 'Tap again to delete'; btn.classList.add('armed'); return; }
       closeBookMenu();
       CS.books.del(id).then(() => {
-        kv.del('cs:pos:' + id); kv.del('cs:pins:' + id); kv.del('cs:opened:' + id); kv.del(annKey(id));
+        kv.del('cs:pos:' + id); kv.del('cs:pins:' + id); kv.del('cs:pins-old:' + id); kv.del('cs:opened:' + id); kv.del(annKey(id));
         if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
         buildLib();
         toast('Book deleted');
@@ -1838,7 +2035,7 @@
   $('where').onclick = () => openSheet('toc');
   $('scrim').addEventListener('click', () => closeSheet());
   addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { if (bar.mode) { hideBar(); return; } if ($('sheet-lib').classList.contains('menu-open')) closeBookMenu(); else closeSheet(); }
+    if (e.key === 'Escape') { if (noteCtx) { closeNote(); return; } if (bar.mode) { hideBar(); return; } if ($('sheet-lib').classList.contains('menu-open')) closeBookMenu(); else closeSheet(); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && openId === 'md') { e.preventDefault(); mdPanel('find'); $('mdQ').focus(); $('mdQ').select(); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && state.book) { e.preventDefault(); openSheet('search'); return; }
     // Hardware keyboard (iPad): arrows, Page Up / Down and the space bar turn pages.
@@ -1923,6 +2120,7 @@
       const v = html.style.getPropertyValue('--app-h'), appH = /px$/.test(v) ? parseFloat(v) : innerHeight;
       const k = innerHeight - vv.height > 80 ? Math.max(0, Math.round(appH - vv.offsetTop - vv.height)) : 0;
       html.style.setProperty('--kb', k + 'px');
+      dockNote(); if (noteCtx) resetPage();
       if (k && openId === 'toc') tocRowToTop();
     };
     vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb);

@@ -175,7 +175,7 @@ html.standalone[data-skin="day"] .where::after { background: #8EA6FF; box-shadow
 body::after { content: ""; position: fixed; left: 0; right: 0; top: calc(var(--app-h) - var(--bar-b) - 112px); z-index: 19; height: calc(var(--bar-b) + 112px + 120px); pointer-events: none;
   background: linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--bg) 72%, transparent) 34px, color-mix(in srgb, var(--bg) 96%, transparent) 62px, var(--bg) 92px); transition: opacity .3s; }
 .chrome-hidden::after { opacity: 0; }
-#pill button { width: 46px; height: 46px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--dim); transition: background-color var(--dur-1), color var(--dur-1); }
+#pill button { width: 44px; height: 46px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--dim); transition: background-color var(--dur-1), color var(--dur-1); }
 #pill button svg { width: 23px; height: 23px; }
 #pill button:active, #pill button.on { background: var(--raise); color: var(--ink); }
 #pill .aa { font: var(--fw-semi) 18px/1 var(--ui); letter-spacing: -.03em; }
@@ -291,15 +291,16 @@ strong.neg, strong.piv, strong .neg, strong .piv { font-weight: 700; }
 
 /* ---------- Highlights & notes ----------
    A soft tinted wash with rounded ends; the negation / pivot colours and the rails show through. */
-:root { --hl-yellow: rgba(var(--hl-y), var(--hl-a)); --hl-green: rgba(var(--hl-g), var(--hl-a)); --hl-blue: rgba(var(--hl-b), var(--hl-a)); --hl-pink: rgba(var(--hl-p), var(--hl-a)); --hl-purple: rgba(var(--hl-v), var(--hl-a)); }
+:root { --hl-marker: color-mix(in srgb, var(--accent) 24%, transparent); --hl-yellow: rgba(var(--hl-y), var(--hl-a)); --hl-green: rgba(var(--hl-g), var(--hl-a)); --hl-blue: rgba(var(--hl-b), var(--hl-a)); --hl-pink: rgba(var(--hl-p), var(--hl-a)); --hl-purple: rgba(var(--hl-v), var(--hl-a)); }
 [data-skin="slate"] { --hl-a: .22; }
 /* Coloured words keep their hue on a highlight but move a little toward the text colour, so they stay
    readable (WCAG AA) on every highlight colour in every skin. */
 mark.hl { color: inherit; background: none; padding: .06em 0; border-radius: var(--r-xs); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-mark.hl:not(.hl-none) { color: color-mix(in srgb, currentColor 72%, var(--t-ink, var(--ink)));
+.cl.lh, mark.hl:not(.hl-none) { color: color-mix(in srgb, currentColor 72%, var(--t-ink, var(--ink)));
   --t-neg: color-mix(in srgb, color-mix(in srgb, var(--neg) 68%, var(--ink)) var(--tb, 100%), var(--bg));
   --t-piv: color-mix(in srgb, color-mix(in srgb, var(--piv) 68%, var(--ink)) var(--tb, 100%), var(--bg));
   --t-meta: color-mix(in srgb, color-mix(in srgb, var(--meta) 50%, var(--ink)) var(--tb, 100%), var(--bg)); }
+mark.hl-marker { background: var(--hl-marker); }
 mark.hl-yellow { background: var(--hl-yellow); }
 mark.hl-green { background: var(--hl-green); }
 mark.hl-blue { background: var(--hl-blue); }
@@ -313,15 +314,33 @@ mark.hl mark.hl { padding: 0; color: inherit; }
 .nm::before { content: ""; position: absolute; inset: min(-12px, calc((.95em - 44px) / 2)) min(-12px, calc((.95em - 44px) / 2)); }
 .nm svg { width: .66em; height: .66em; stroke-width: 2.2; }
 
-/* Pins & jump pulse */
-.cl.pinned { background: var(--pin); box-shadow: -7px 0 0 -4px var(--accent); }
-[data-mode="prose"] .cl.pinned { box-shadow: none; }
+/* Line highlights: the row itself is tinted (a whole clause, or several in a block), with the tint
+   reaching a little past the text on both sides. No outline, no tick; the rails show through. */
+.cl.lh { background: var(--lh); border-radius: var(--r-s); -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  box-shadow: -7px 0 0 0 var(--lh), 5px 0 0 0 var(--lh); }
+.cl.lh:not(.lh-b) { box-shadow: -7px 0 0 0 var(--lh), 5px 0 0 0 var(--lh), 0 var(--clgap, .12em) 0 0 var(--lh); border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; }
+.cl.lh:not(.lh-t) { border-top-left-radius: 2px; border-top-right-radius: 2px; }
+.cl.lh-marker { --lh: var(--hl-marker); }
+.cl.lh-yellow { --lh: var(--hl-yellow); }
+.cl.lh-green { --lh: var(--hl-green); }
+.cl.lh-blue { --lh: var(--hl-blue); }
+.cl.lh-pink { --lh: var(--hl-pink); }
+.cl.lh-purple { --lh: var(--hl-purple); }
+[data-mode="prose"] .tg .cl.lh { box-shadow: none; border-radius: 3px; padding: .06em 0; }
+/* Jump pulse */
 .cl.pulse { animation: pulse 1.8s var(--ease); }
 blockquote.rail-pulse { animation: rail 1.8s var(--ease); }
 @keyframes pulse { 0%, 30% { background: var(--pulse); } 100% { background: transparent; } }
 @keyframes rail { 0%, 35% { border-left-color: var(--accent); } }
-.cl.pinned.pulse { animation: pulsePin 1.8s var(--ease); }
-@keyframes pulsePin { 0%, 30% { background: var(--pulse); } 100% { background: var(--pin); } }
+.cl.lh.pulse { animation: pulseLine 1.8s var(--ease); }
+@keyframes pulseLine { 0%, 30% { background: var(--pulse); } 100% { background: var(--lh); } }
+
+/* Handles that stretch a line highlight: a knob above its first row and below its last, one clause per step. */
+#lhandles { position: fixed; z-index: 23; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+#lhandles button { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: none; place-items: center; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+#lhandles.show button { display: grid; }
+#lhandles button i { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2.5px var(--bg), 0 3px 10px rgba(0,0,0,.35); transition: scale var(--dur-1); }
+#lhandles button.drag i { scale: 1.3; }
 
 /* Chapter navigation */
 .chapnav { display: flex; gap: var(--sp-3); margin: 52px 0 var(--sp-5); font-family: var(--ui); }
@@ -783,8 +802,8 @@ body.dragging #dropzone { display: grid; }
 
 /* ---------- Highlight bar (under a selection, or over a tapped highlight) ---------- */
 #selbar {
-  position: fixed; z-index: 24; left: 0; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 4px 6px; min-width: min(375px, calc(100vw - 18px));
-  background: var(--sel-bg); color: #F2EFEA; border-radius: 28px; --sw-ring: var(--sel-bg);
+  position: fixed; z-index: 24; left: 0; top: 0; display: flex; flex-direction: column; padding: 4px 6px; min-width: min(375px, calc(100vw - 18px));
+  background: var(--sel-bg); color: #F2EFEA; border-radius: 26px; --sw-ring: var(--sel-bg);
   box-shadow: inset 0 0 0 .5px rgba(255,255,255,.1), 0 16px 40px rgba(0,0,0,.4); font-family: var(--ui);
   opacity: 0; visibility: hidden; scale: .94; transform-origin: 50% 0;
   transition: opacity var(--dur-1), scale var(--dur-1) var(--ease), visibility 0s linear var(--dur-1);
@@ -794,6 +813,14 @@ body.dragging #dropzone { display: grid; }
 /* The pointer: aims at the selection (--ax), above or below the bar */
 #selbar::before { content: ""; position: absolute; left: var(--ax, 50%); top: -6px; width: 14px; height: 14px; margin-left: -7px; background: var(--sel-bg); border-radius: 3px 0 0 0; transform: rotate(45deg); box-shadow: -.5px -.5px 0 rgba(255,255,255,.08); }
 #selbar.above::before { top: auto; bottom: -6px; border-radius: 0 0 3px 0; box-shadow: .5px .5px 0 rgba(255,255,255,.08); }
+#selbar .brow { display: flex; align-items: center; justify-content: space-between; }
+#selbar .cap { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px 0; font: var(--fw-med) var(--fz-micro)/1.3 var(--mono); letter-spacing: .13em; text-transform: uppercase; opacity: .72; }
+#selbar .cap i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+#selbar .cap span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#selbar .cap em { font-style: normal; margin-left: auto; white-space: nowrap; }
+#selbar .r2 { border-top: .5px solid rgba(128,128,128,.3); margin: 2px 4px 0; justify-content: flex-start; gap: 2px; }
+#selbar .r2 .lbl { padding: 0 12px 0 8px; }
+#selbar .r2 .del { margin-left: auto; }
 #selbar button { position: relative; min-width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: var(--r-full); flex: none; }
 #selbar button:active { background: rgba(128,128,128,.18); }
 #selbar .swb i { width: 26px; height: 26px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.2); }
@@ -802,25 +829,52 @@ body.dragging #dropzone { display: grid; }
 #selbar svg { width: 20px; height: 20px; }
 #selbar .lbl { display: flex; align-items: center; gap: 7px; padding: 0 12px 0 10px; font-size: var(--fz-l); font-weight: var(--fw-semi); }
 #selbar .lbl svg { width: 19px; height: 19px; }
+
 #selbar .del { color: var(--neg); }
 @media (prefers-reduced-motion: reduce) { #selbar { transition: none; scale: 1; } }
 
-/* ---------- Note editor ---------- */
+/* ---------- Note card ----------
+   A compact card docked on top of the keyboard. It is positioned from the top (JS puts the bottom edge of
+   the visual viewport in --ny), so when the keyboard opens nothing else in the app moves. */
+#nscrim { position: fixed; z-index: 39; left: 0; top: 0; right: 0; height: calc(var(--app-h) + 120px); background: var(--scrim-c); opacity: 0; pointer-events: none; transition: opacity var(--dur-2) var(--ease); }
+.note-open #nscrim { opacity: .55; pointer-events: auto; }
+#notecard { position: fixed; z-index: 40; left: 0; right: 0; margin: 0 auto; width: min(100% - 16px, 38rem); top: var(--ny, var(--app-h)); transform: translateY(-100%);
+  max-height: var(--nmax, 70vh); display: flex; flex-direction: column; padding: var(--sp-3) var(--sp-4) var(--sp-3); border-radius: var(--r-xl); color: var(--ink); font: var(--fz-l)/1.4 var(--ui);
+  background: var(--panel); box-shadow: inset 0 0 0 .5px var(--line2), 0 20px 60px rgba(0,0,0,.45);
+  opacity: 0; visibility: hidden; transition: opacity var(--dur-2) var(--ease), visibility 0s linear var(--dur-2), top .16s var(--ease); }
+#notecard.low { margin-top: calc(-1 * (var(--safe-b) - 8px)); }
+#notecard.open { opacity: 1; visibility: visible; transition: opacity var(--dur-2) var(--ease), top .16s var(--ease); }
+.nquote { flex: none; margin: 0 0 var(--sp-2); padding: 1px 0 1px var(--sp-3); border-left: 3px solid var(--hlbar, var(--faint)); border-radius: 1.5px; font: 15px/1.4 var(--font); font-optical-sizing: auto; color: var(--dim);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#noteText { display: block; flex: 1 1 auto; min-height: 66px; width: 100%; font: var(--fz-xl)/1.45 var(--ui); color: var(--ink); background: var(--panel2); border: 0; box-shadow: inset 0 0 0 .5px var(--line); border-radius: var(--r-m); padding: 10px 12px; resize: none; outline: none; -webkit-appearance: none; appearance: none; }
+#noteText:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+#noteText::placeholder { color: var(--ink-3); }
+.nrow { flex: none; display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.ncol { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px 0 4px; min-width: 0; border-radius: var(--r-full); font-size: var(--fz-b); font-weight: var(--fw-med); color: var(--dim); }
+.ncol i { width: 22px; height: 22px; border-radius: 50%; flex: none; margin: 0 2px; }
+.ncol i.none { box-shadow: inset 0 0 0 1.5px var(--faint); position: relative; }
+.ncol i.none::after { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 1.5px; background: var(--faint); transform: rotate(45deg); }
+.ncol span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nrow .grow { flex: 1; }
+.nrow .xbtn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-full); color: var(--dim); }
+.nrow .xbtn:active { background: var(--raise); }
+.nrow .xbtn svg { width: 20px; height: 20px; stroke-width: 1.7; }
+.nrow .xbtn.neg { color: var(--neg); }
+#noteColors { flex: none; display: flex; align-items: center; justify-content: space-between; margin-top: var(--sp-2); padding: 2px 2px 0; }
+#noteColors button { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-full); flex: none; }
+#noteColors button i { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.2); }
+#noteColors button.on i { box-shadow: 0 0 0 2.5px var(--panel), 0 0 0 4px var(--ink); }
+#noteColors button:first-child i { background: none !important; box-shadow: inset 0 0 0 1.5px var(--faint); position: relative; }
+#noteColors button:first-child i::after { content: ""; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 1.5px; background: var(--faint); transform: rotate(45deg); }
+#noteColors button.on:first-child i { box-shadow: inset 0 0 0 1.5px var(--faint), 0 0 0 2.5px var(--panel), 0 0 0 4px var(--ink); }
+.nbtn.done { background: var(--accent) padding-box; color: var(--accent-ink); font-weight: var(--fw-semi); min-width: 76px; font-size: var(--fz-l); box-shadow: 0 6px 18px -4px color-mix(in srgb, var(--accent) 34%, transparent); }
+@media (prefers-reduced-motion: reduce) { #notecard, #nscrim { transition: none; } }
+
 .nhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-3); min-height: 48px; }
 .nhead h2 { font-size: var(--fz-2xl); letter-spacing: -.03em; text-align: center; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nhead .nbtn:first-child { background: none; box-shadow: none; padding: 0 8px; margin-left: -8px; color: var(--dim); min-width: 64px; justify-content: flex-start; font-size: var(--fz-l); }
 .nhead .nbtn.save { min-width: 64px; font-size: var(--fz-l); }
 .annhead { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-2); }
-.nquote { margin: var(--sp-1) 0 var(--sp-5); padding: 2px 0 2px var(--sp-4); border-left: 3px solid var(--hlbar, var(--faint)); border-radius: 1.5px; font: 18px/1.45 var(--font); font-optical-sizing: auto; max-height: 7.4em; overflow: auto; }
-#noteText { display: block; width: 100%; min-height: 150px; font: var(--fz-xl)/1.5 var(--ui); color: var(--ink); background: var(--panel2); border: 0; box-shadow: inset 0 0 0 .5px var(--line); border-radius: var(--r-l); padding: 14px 16px; resize: vertical; outline: none; -webkit-appearance: none; appearance: none; }
-#noteText:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
-#noteText::placeholder { color: var(--ink-3); }
-.nclabel { margin: var(--sp-6) 0 var(--sp-2); }
-.ncolors button:first-child i { background: none !important; box-shadow: inset 0 0 0 1.5px var(--faint); position: relative; }
-.ncolors button:first-child i::after { content: ""; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 1.5px; background: var(--faint); transform: rotate(45deg); }
-.ncolors button.on:first-child i { box-shadow: inset 0 0 0 1.5px var(--faint), 0 0 0 2.5px var(--panel), 0 0 0 4px var(--ink); }
-.ndel { display: block; margin: var(--sp-6) auto 0; min-height: var(--tap); padding: 0 var(--sp-4); color: var(--neg); font-size: var(--fz-l); font-weight: var(--fw-med); border-radius: var(--r-full); }
-.ndel:active { background: color-mix(in srgb, var(--neg) 12%, transparent); }
 
 /* ---------- Annotations ---------- */
 .chips { display: flex; gap: 6px; margin: 0 -2px; padding-bottom: var(--sp-2); overflow-x: auto; scrollbar-width: none; }
@@ -829,6 +883,30 @@ body.dragging #dropzone { display: grid; }
 .chips span { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: var(--r-full); background: transparent; box-shadow: inset 0 0 0 .5px var(--line2); font-size: var(--fz-l); font-weight: var(--fw-med); color: var(--dim); transition: background-color var(--dur-1), color var(--dur-1); }
 .chips small { font: var(--fw-med) var(--fz-s)/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .chips .on span { background: var(--ink); color: var(--panel); box-shadow: none; }
+.chips .sp { width: .5px; align-self: center; height: 22px; margin: 0 4px; background: var(--line2); flex: none; }
+.chips .cc i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); flex: none; }
+.chips .cc.on span { background: color-mix(in srgb, var(--c) 30%, var(--panel)); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--c); }
+.chips .cc.on small { color: var(--ink-3); }
+.chips .ed span { padding: 0 11px; }
+.chips .ed svg { width: 16px; height: 16px; stroke-width: 1.8; }
+.annsearch { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-1); }
+.annsearch .box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: var(--r-m); background: var(--panel2); box-shadow: inset 0 0 0 .5px var(--line); }
+.annsearch .box:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.annsearch svg { width: 18px; height: 18px; color: var(--ink-3); flex: none; stroke-width: 1.8; }
+.annsearch input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; color: var(--ink); font: var(--fz-xl) var(--ui); -webkit-appearance: none; appearance: none; }
+.annsearch input::placeholder { color: var(--ink-3); }
+.annsearch input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.annsearch .sort { flex: none; height: 44px; padding: 0 12px; border-radius: var(--r-m); font-size: var(--fz-b); font-weight: var(--fw-med); color: var(--dim); box-shadow: inset 0 0 0 .5px var(--line2); display: inline-flex; align-items: center; gap: 6px; }
+.annsearch .sort svg { width: 16px; height: 16px; color: inherit; }
+.annnames { margin: var(--sp-2) 0 0; padding: var(--sp-3) var(--sp-4) var(--sp-2); border-radius: var(--r-l); background: var(--raise); box-shadow: inset 0 0 0 .5px var(--line); }
+.annnames p { margin: 0 0 var(--sp-2); color: var(--dim); font-size: var(--fz-b); }
+.annnames .nrowc { display: flex; align-items: center; gap: var(--sp-3); }
+.annnames .nrowc i { width: 22px; height: 22px; border-radius: 50%; background: var(--c); flex: none; }
+.annnames input { flex: 1; min-width: 0; height: 44px; border: 0; outline: none; background: none; color: var(--ink); font: var(--fz-xl) var(--ui); border-bottom: .5px solid var(--line); border-radius: 0; -webkit-appearance: none; appearance: none; }
+.annnames input:focus { border-bottom-color: var(--accent); }
+.annnames input::placeholder { color: var(--ink-3); }
+.annnames .pbtn { margin: var(--sp-2) 0 var(--sp-1) auto; display: flex; }
+#sheet-pins .sbody { padding-bottom: calc(var(--safe-b) + var(--sp-6) + var(--kb, 0px)); }
 .chips .on small { color: color-mix(in srgb, var(--panel) 72%, var(--ink)); }
 .annch { display: flex; align-items: baseline; gap: 10px; padding-bottom: 12px; border-bottom: .5px solid var(--line2); margin: var(--sp-6) 0 0 !important; }
 .annch b { color: var(--accent); font-weight: var(--fw-med); }
@@ -837,8 +915,6 @@ body.dragging #dropzone { display: grid; }
 .annch em { font-style: normal; }
 .annlist li { position: relative; display: block; padding: 16px 0 14px 18px; }
 .annlist li::before { content: ""; position: absolute; left: 0; top: 18px; bottom: 16px; width: 3px; border-radius: 2px; background: var(--hlbar); }
-.annlist li.k-pin::before { content: none; }
-.annlist .pinmark { position: absolute; left: -3px; top: 17px; width: 18px; height: 18px; color: var(--accent); stroke-width: 1.8; }
 .annlist .q { font: 17px/1.45 var(--font); font-optical-sizing: auto; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .annlist .anote { position: relative; margin-top: 10px; padding: 10px 14px 11px 38px; border-radius: 14px; background: var(--raise); box-shadow: inset 0 0 0 .5px var(--line); font-size: var(--fz-b); line-height: 1.45; color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; }
 .annlist .anote::before { content: ""; position: absolute; left: 13px; top: 12px; width: 15px; height: 15px; background: currentColor; opacity: .7;
