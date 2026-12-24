@@ -1091,10 +1091,39 @@
     return new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
   }
   const PENCIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16.5 4.5a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L9 18z"/><path d="M14.5 6.5l3 3"/></svg>';
+  // Reading an article of a collection: its own notes, or the whole collection's (grouped by article).
+  let annScope = 'book', annBooks = null;
+  const inScope = () => annScope === 'col' && !!annBooks && !!state.rec && !!colOf(state.rec.col);
+  function colItems() {
+    const out = [];
+    annBooks.forEach((b, n) => {
+      if (b.id === state.rec.id) { annItems().forEach((it) => out.push(Object.assign(it, { b, n }))); return; }
+      loadAnns(b.id).map((a) => ({ kind: a.c ? 'hl' : 'note', key: 'a:' + a.id, i: a.s.i, o: a.s.o, a, text: a.text, note: a.note || '', c: a.c, t: a.t || 0, b, n }))
+        .sort((x, y) => x.i - y.i || x.o - y.o).forEach((it) => out.push(it));
+    });
+    return out;
+  }
+  const scopeItems = () => (inScope() ? colItems() : annItems());
+  $('annScope').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (b) { annScope = b.dataset.s; buildAnns(); } });
+  // Open another article at one of its highlights; its own saved place is one tap away.
+  function jumpToArticle(id, annId) {
+    CS.books.get(id).then((b) => {
+      if (!b) return;
+      const pos = kv.get('cs:pos:' + id, null), mark = () => { const a = state.anns.find((x) => x.id === annId); if (a) scrollToClause(a.s.i, { block: 'center', smooth: false, pulse: true }); };
+      closeSheet(); openBook(b);
+      setTimeout(() => { mark(); toast(b.title, pos && !pos.top ? 'Go to my place' : '', () => { if (pos && !pos.top) scrollToClause(pos.i, { block: 'start', pulse: true }); }, 6000); }, 160);
+    });
+  }
   function buildAnns() {
+    const col = state.rec && colOf(state.rec.col);
+    $('annScope').hidden = !(state.book && col);
+    if (col) {
+      $('annScope').innerHTML = [['book', 'This article'], ['col', 'Whole collection']].map(([v, t]) => `<button type="button" role="radio" data-s="${v}" aria-checked="${annScope === v}" class="${annScope === v ? 'on' : ''}">${t}</button>`).join('');
+      if (annScope === 'col' && !annBooks) { CS.books.all().then((all) => { annBooks = all.filter((b) => b.col === col.id).sort((x, y) => byName(x.title, y.title)); buildAnns(); }); return; }
+    }
     if (!state.book) { $('annKick').textContent = 'Annotations'; $('annChips').innerHTML = ''; $('annExport').hidden = true; $('annNames').hidden = true; $('pinsBody').innerHTML = emptyHint('note', 'No book open', 'Open a book from the library to keep highlights and notes.'); return; }
-    const items = annItems();
-    $('annKick').textContent = `${state.book.title} · ${items.length} mark${items.length === 1 ? '' : 's'}`;
+    const items = scopeItems();
+    $('annKick').textContent = `${inScope() ? col.title : state.book.title} · ${items.length} mark${items.length === 1 ? '' : 's'}`;
     $('annSortT').textContent = state.annSort === 'recent' ? 'Recent' : 'Book';
     const f = state.annFilter, cs = state.annColor;
     // Type chips, a divider, then the colours in use (named as you named them) and a pencil to rename them.
@@ -1109,27 +1138,29 @@
     buildAnnList(items, shown);
   }
   function buildAnnList(items, shown) {
-    items = items || annItems(); shown = shown || visibleItems(items);
+    items = items || scopeItems(); shown = shown || visibleItems(items);
     if (!items.length) { $('pinsBody').innerHTML = emptyHint('note', 'Nothing saved yet', 'Double-tap a line to highlight it, or press and hold to select words. Tap a highlight to add a note, change its colour or extend it.'); return; }
     if (!shown.length) { $('pinsBody').innerHTML = emptyHint('note', state.annQuery.trim() ? 'No matches' : { hl: 'No highlights here', notes: 'No notes here', all: 'Nothing here' }[state.annFilter], 'Try another word, or clear the filters.'); return; }
     // Grouped by chapter (in book order), each group headed by its number, title and count.
     const groups = [];
-    for (const it of shown) { const ch = chapterOf(it.i); let g = groups.find((x) => x.ch === ch); if (!g) groups.push((g = { ch, items: [] })); g.items.push(it); }
+    const wide = inScope();
+    for (const it of shown) { const ch = wide ? it.n : chapterOf(it.i); let g = groups.find((x) => x.ch === ch); if (!g) groups.push((g = { ch, items: [] })); g.items.push(it); }
     groups.sort((x, y) => x.ch - y.ch);
     let h = '';
     for (const g of groups) {
-      h += `<h3 class="annch"><b>${nn(g.ch + 1)}</b><span>${esc(state.book.chapters[g.ch] ? state.book.chapters[g.ch].title : '')}</span><em>${nn(g.items.length)}</em></h3><ul class="list annlist">`;
+      h += `<h3 class="annch"><b>${nn(g.ch + 1)}</b><span>${esc(wide ? annBooks[g.ch].title : state.book.chapters[g.ch] ? state.book.chapters[g.ch].title : '')}</span><em>${nn(g.items.length)}</em></h3><ul class="list annlist">`;
       for (const it of g.items) {
-        const sec = sectionOf(it.i), rec = it.a;
+        const other = wide && it.b.id !== state.rec.id; // another article: read here, edit there
+        const sec = other ? '' : sectionOf(it.i), rec = it.a;
         const kindLabel = it.kind === 'note' ? 'Note' : (it.note ? 'Note · ' : '') + M.colorName(it.c) + (it.a.line ? ' line' : '');
         const edge = it.kind === 'hl' ? swatch(it.c) : 'var(--faint)';
-        h += `<li class="ann k-${it.kind}${rec.orphan ? ' orphan' : ''}" style="--hlbar:${edge}"><div class="main" data-i="${it.i}">` +
+        h += `<li class="ann k-${it.kind}${rec.orphan ? ' orphan' : ''}" style="--hlbar:${edge}"><div class="main" data-i="${it.i}"${other ? ` data-art="${it.b.id}" data-ann="${rec.id}"` : ''}>` +
           `<div class="q">${esc(it.text)}</div>` +
           (it.note ? `<div class="anote">${esc(it.note)}</div>` : '') +
           (rec.orphan ? '<div class="sub">This passage could not be found in the text any more.</div>' : '') +
           `<div class="loc"><span class="kind">${esc(kindLabel)}</span>${sec ? `<span>${esc(sec)}</span>` : ''}${rec.t ? `<span>${ago(rec.t)}</span>` : ''}</div>` +
-          `</div><div class="acts"><button class="x" data-note="${it.key}" aria-label="${it.note ? 'Edit note' : 'Add note'}">${M.NOTE_SVG}</button>` +
-          `<button class="x" data-del="${it.key}" aria-label="Delete">${X_ICON}</button></div></li>`;
+          (other ? '</div></li>' : `</div><div class="acts"><button class="x" data-note="${it.key}" aria-label="${it.note ? 'Edit note' : 'Add note'}">${M.NOTE_SVG}</button>` +
+          `<button class="x" data-del="${it.key}" aria-label="Delete">${X_ICON}</button></div></li>`);
       }
       h += '</ul>';
     }
@@ -1169,21 +1200,24 @@
     const nb = e.target.closest('[data-note]');
     if (nb) { openNote({ id: nb.dataset.note.split(':')[1] }); return; }
     const m = e.target.closest('.main');
-    if (m) jumpWithReturn(+m.dataset.i);
+    if (m && m.dataset.art) jumpToArticle(m.dataset.art, m.dataset.ann);
+    else if (m) jumpWithReturn(+m.dataset.i);
   });
 
   /* ---- Export as Markdown (what the filters show): share sheet where there is one, else the clipboard, else a download ---- */
+  const annTitle = () => (inScope() ? colOf(state.rec.col).title : state.book.title);
   function annotationsMarkdown() {
     const groups = [];
     // In book order, grouped by chapter, whatever the list's sort is.
-    for (const it of visibleItems(annItems()).sort((x, y) => x.i - y.i || x.o - y.o)) {
-      const ch = state.book.chapters[chapterOf(it.i)], title = ch ? ch.title : '';
+    const wide = inScope();
+    for (const it of visibleItems(scopeItems()).sort((x, y) => (wide ? x.n - y.n : 0) || x.i - y.i || x.o - y.o)) {
+      const ch = wide ? it.b : state.book.chapters[chapterOf(it.i)], title = ch ? ch.title : '';
       let g = groups[groups.length - 1];
       if (!g || g.chapter !== title) groups.push((g = { chapter: title, items: [] }));
-      g.items.push({ kind: it.kind === 'hl' ? 'highlight' : it.kind, text: it.text, note: it.note, color: it.c, sec: sectionOf(it.i) });
+      g.items.push({ kind: it.kind === 'hl' ? 'highlight' : it.kind, text: it.text, note: it.note, color: it.c, sec: wide ? '' : sectionOf(it.i) });
     }
     const date = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-    return M.toMarkdown({ title: state.book.title, author: state.book.author, date, groups });
+    return M.toMarkdown({ title: annTitle(), author: wide ? '' : state.book.author, date, groups });
   }
   function download(text, file) {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
@@ -1194,12 +1228,12 @@
   function exportAnns() {
     if (!state.book) return;
     const md = annotationsMarkdown();
-    const file = (state.book.title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'book') + '-annotations.md';
+    const file = (annTitle().replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'book') + '-annotations.md';
     const fallback = () => {
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(md).then(() => toast('Annotations copied as Markdown', 'Download', () => download(md, file), 6000), () => download(md, file));
       else download(md, file);
     };
-    if (navigator.share) navigator.share({ title: state.book.title + ' annotations', text: md }).catch((err) => { if (!err || err.name !== 'AbortError') fallback(); });
+    if (navigator.share) navigator.share({ title: annTitle() + ' annotations', text: md }).catch((err) => { if (!err || err.name !== 'AbortError') fallback(); });
     else fallback();
   }
   $('annExport').onclick = exportAnns;
@@ -1358,7 +1392,7 @@
   function addSample() {
     const rec = Object.assign({ id: 'sample', md: CS.SAMPLE, filename: '', added: Date.now() }, metaOf(CS.SAMPLE, ''));
     return CS.books.get('sample').catch(() => null).then((had) => {
-      if (had) for (const k of ['cover', 'rename', 'authorRename']) if (had[k] != null) rec[k] = had[k];
+      if (had) for (const k of ['cover', 'rename', 'authorRename', 'col', 'topics']) if (had[k] != null) rec[k] = had[k];
       if (rec.rename) rec.title = rec.rename;
       if (rec.authorRename != null) rec.author = rec.authorRename;
       return CS.books.put(rec); }).then(() => rec);
@@ -1368,15 +1402,23 @@
     const rec = Object.assign({ id, md, filename: filename || '', added: Date.now() }, metaOf(md, filename));
     // Adding the same text again keeps its cover.
     return CS.books.get(id).catch(() => null).then((had) => {
-      if (had) for (const k of ['cover', 'rename', 'authorRename']) if (had[k] != null) rec[k] = had[k];
+      if (had) for (const k of ['cover', 'rename', 'authorRename', 'col', 'topics']) if (had[k] != null) rec[k] = had[k];
       if (rec.rename) rec.title = rec.rename;
       if (rec.authorRename != null) rec.author = rec.authorRename;
       return CS.books.put(rec); }).then(() => rec);
   }
-  function addFiles(files) {
-    const list = Array.from(files || []).filter((f) => /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type));
+  // Several files at once: ask whether they belong together. col: straight into that collection.
+  function addFiles(files, col) {
+    const list = Array.from(files || []).filter((f) => /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
     if (!list.length) { toast('No .md files found'); return; }
-    Promise.all(list.map((f) => f.text().then((t) => addMarkdown(t, f.name))))
+    if (col) { addToCol(list, col); return; }
+    if (list.length > 1) { askHowToAdd(list); return; }
+    addBooks(list);
+  }
+  const readIn = (list) => Promise.all(list.map((f) => f.text().then((t) => addMarkdown(t, f.name))));
+  function addBooks(list) {
+    readIn(list)
       .then((recs) => { toast(`Added ${recs.length} book${recs.length === 1 ? '' : 's'}`); closeSheet(); openBook(recs[0]); })
       .catch((err) => toast('Could not add: ' + err.message));
   }
@@ -1440,7 +1482,7 @@
     el.innerHTML = '<div class="end-mark" aria-hidden="true"><i></i></div><div class="end-t">The end</div>' + (title ? `<div class="end-s">${title}</div>` : '') +
       (rv.finishedAt
         ? `<div class="end-fin"><span class="end-ok">${CHECK}Finished ${esc(fmtDate(rv.finishedAt))}</span>${rv.rating ? starsHTML(rv.rating, 'md') : ''}</div><button class="btn" id="endReview">See your review</button>`
-        : '<button class="btn primary" id="endFinish">Finish book</button>');
+        : '<button class="btn primary" id="endFinish">' + (state.rec.col ? 'Finish article' : 'Finish book') + '</button>');
   }
   function showEnd() {
     const el = $('endcard'); if (!el) return;
@@ -1627,7 +1669,7 @@
     setTimeout(() => finSheet.classList.remove('celebrate', 'typing'), 400);
     if (!f) return;
     if (state.rec && state.rec.id === f.id) paintEndCard();
-    if (f.from === 'lib') setTimeout(() => { if (!openId) openSheet('lib'); }, 380);
+    if (f.from === 'lib') setTimeout(() => { if (!openId) { stayInCol = true; openSheet('lib'); } }, 380);
   }
   // Start the book again from its first line: the finished review moves to the book's history, the place, start date and
   // reading time begin anew. Highlights and notes are kept.
@@ -1695,7 +1737,8 @@
   let libBooks = [];
   function buildLib() {
     closeBookMenu(true);
-    Promise.all([CS.books.all(), CS.books.usingIndexedDB()]).then(([all, idb]) => {
+    Promise.all([CS.books.all(), CS.books.usingIndexedDB(), CS.cols.all()]).then(([all, idb, cs]) => {
+      cols = cs;
       // Older records lack a clause count; work it out once.
       // Books added by an older version keep the title etc. worked out back then; refresh them once
       // with the current parser (a title or author the reader typed in is kept).
@@ -1712,11 +1755,18 @@
       all.sort((a, b) => opened(b) - opened(a));
       libBooks = all;
       const cur = state.rec && all.find((b) => b.id === state.rec.id);
-      const n = all.length;
+      if (libCol && !colOf(libCol)) libCol = null;
+      paintColMode();
+      if (libCol) { buildCol(); return; }
+      // On the shelf: loose books, and one tile per collection (an article of a collection that is gone counts as loose).
+      const inside = (c) => all.filter((b) => b.col === c.id);
+      const shelf = all.filter((b) => !colOf(b.col)).map((b) => ({ b, t: opened(b) }))
+        .concat(cols.map((c) => ({ c, arts: inside(c), t: Math.max(c.added || 0, ...inside(c).map(opened)) }))).sort((x, y) => y.t - x.t);
+      const n = shelf.length, nb = shelf.filter((x) => x.b).length;
       const hours = Math.round(all.reduce((a, b) => a + (b.words || 0), 0) / wpm() / 60 * 10) / 10;
       const finished = all.filter((b) => isFin(b.id)).length;
       const started = all.filter((b) => { const p = progressOf(b); return p > 0 && p < 0.98 && !isFin(b.id); }).length;
-      $('libKick').textContent = n ? `Library · ${nn(n)} book${n === 1 ? '' : 's'}` : 'Library';
+      $('libKick').textContent = n ? `Library · ${nb || !cols.length ? `${nn(nb)} book${nb === 1 ? '' : 's'}` : ''}${nb && cols.length ? ' · ' : ''}${cols.length ? plural(cols.length, 'collection') : ''}` : 'Library';
       $('libSub').textContent = n ? [started ? `${started} in progress` : '', finished ? `${finished} finished` : '', `${hours || '<0.1'} h of reading`].filter(Boolean).join(' · ') : 'No books yet';
 
       if (cur) {
@@ -1724,8 +1774,8 @@
         const ci = state.book ? Math.max(0, lastAbove(state.chapters, readLine() + 40)) : 0;
         const nch = state.book ? state.book.chapters.length : cur.chapters;
         // An inverse card: the cover big, its colour bleeding into the card behind it.
-        $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}"><div class="hero-bg" aria-hidden="true">${coverHTML(cur)}</div>${coverHTML(cur, 'lg')}<div class="hero-i">` +
-          `<div class="hero-k"><b>Continue</b>${nch > 1 ? ` · Chapter ${ci + 1} of ${nch}` : ''}</div><div class="hero-t">${esc(cur.title)}</div>` +
+        $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}"><div class="hero-bg" aria-hidden="true">${heroCover(cur)}</div>${heroCover(cur, 'lg')}<div class="hero-i">` +
+          `<div class="hero-k"><b>Continue</b>${colOf(cur.col) ? ` · ${esc(colOf(cur.col).title)}` : nch > 1 ? ` · Chapter ${ci + 1} of ${nch}` : ''}</div><div class="hero-t">${esc(cur.title)}</div>` +
           (cur.author ? `<div class="hero-a">${esc(cur.author)}</div>` : '') +
           `<div class="hero-p"><span>${heroProg(cur, p)}</span><div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div></div></div>` +
           `<button class="more" data-more="${cur.id}" aria-label="Options for ${esc(cur.title)}">${MORE}</button></div>`;
@@ -1738,7 +1788,8 @@
 
       $('libAllH').hidden = !n;
       $('libCount').textContent = nn(n);
-      $('libList').innerHTML = all.map((b) => {
+      $('libList').innerHTML = shelf.map(({ b, c, arts }) => {
+        if (c) return colTile(c, arts, cur);
         const rv = reviewOf(b.id), done = !!rv.finishedAt, p = done ? 1 : progressOf(b), isCur = cur && b.id === cur.id;
         return `<li class="tile${isCur ? ' cur' : ''}${done ? ' fin' : ''}" data-open="${b.id}">` +
           `<div class="tile-c">${coverHTML(b)}</div><div class="tile-i">` +
@@ -1756,15 +1807,208 @@
   function openFromLib(id) { CS.books.get(id).then((b) => { if (!b) return; closeSheet(); if (!state.rec || state.rec.id !== id) openBook(b); }); }
   $('sheet-lib').addEventListener('click', (e) => {
     const more = e.target.closest('[data-more]');
-    if (more) { e.stopPropagation(); openBookMenu(more.dataset.more); return; }
-    if (e.target.closest('#tileAdd')) { $('file').click(); return; }
+    if (more) { e.stopPropagation(); (/^col:/.test(more.dataset.more) ? openColMenu : openBookMenu)(more.dataset.more); return; }
+    if (e.target.closest('#tileAdd')) { pickFiles(null); return; }
+    const ct = e.target.closest('[data-col]'); if (ct) { showCol(ct.dataset.col); return; }
     const op = e.target.closest('[data-open]');
     if (op && !e.target.closest('.bookmenu')) openFromLib(op.dataset.open);
   });
   $('sheet-lib').addEventListener('contextmenu', (e) => {
-    const t = e.target.closest('[data-open]'); if (!t) return;
-    e.preventDefault(); openBookMenu(t.dataset.open);
+    const t = e.target.closest('[data-open], [data-col]'); if (!t) return;
+    e.preventDefault(); if (t.dataset.col) openColMenu(t.dataset.col); else openBookMenu(t.dataset.open);
   });
+
+  /* ---- Collections: articles that share one place on the shelf ----
+     Each article is an ordinary book record with `col` (its collection's id) and `topics` (names you gave it), so it
+     keeps its own place, highlights, notes and review. A topic exists as long as some article has it. */
+  let cols = [], libCol = null, stayInCol = false /* back from the finish sheet */, colTopic = null, colQuery = '', shelfTop = 0;
+  let colSort = kv.get('cs:colsort', 'recent') === 'az' ? 'az' : 'recent';
+  const colOf = (id) => (id ? cols.find((c) => c.id === id) || null : null);
+  const artsOf = (id) => libBooks.filter((b) => b.col === id);
+  const topicsIn = (b) => (Array.isArray(b.topics) ? b.topics.filter((t) => typeof t === 'string' && t) : []);
+  const isRead = (b) => isFin(b.id) || progressOf(b) >= 0.98;
+  const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+  const colCover = (c, arts, cls) => coverHTML({ title: c.title, cover: c.cover, author: 'Collection', part: plural(arts.length, 'article'), words: arts.reduce((n, b) => n + (b.words || 0), 0) }, cls);
+  // The Continue card: an article without its own cover wears its collection's.
+  const heroCover = (b, cls) => { const c = !b.cover && colOf(b.col); return c ? colCover(c, artsOf(c.id), cls) : coverHTML(b, cls); };
+  function colTile(c, arts, cur) {
+    const read = arts.filter(isRead).length, on = cur && cur.col === c.id;
+    return `<li class="tile coltile${on ? ' cur' : ''}" data-col="${c.id}"><div class="tile-c">${colCover(c, arts)}</div><div class="tile-i"><div class="tile-t">${esc(c.title)}</div>` +
+      `<div class="tile-m"><span>${plural(arts.length, 'article')}</span><span class="st">${on ? 'Reading' + (read ? ` · ${read} read` : '') : read + ' read'}</span></div>` +
+      (read ? `<div class="tbar"><i style="width:${(read / arts.length * 100).toFixed(1)}%"></i></div>` : '') +
+      `</div><button class="more" data-more="${c.id}" aria-label="Options for ${esc(c.title)}">${MORE}</button></li>`;
+  }
+  // Switch the sheet between the shelf and one collection.
+  function paintColMode() {
+    const c = colOf(libCol);
+    $('sheet-lib').classList.toggle('in-col', !!c);
+    $('colView').hidden = !c; $('colBack').hidden = !c; $('libKick').hidden = !!c;
+    $('libTitle').textContent = c ? c.title : 'Your shelf';
+    $('btnAdd').setAttribute('aria-label', c ? 'Add articles' : 'Add books');
+  }
+  const libBody = $('sheet-lib').querySelector('.sbody');
+  function showCol(id) {
+    if (!libCol) shelfTop = libBody.scrollTop;
+    libCol = id; colTopic = null; colQuery = ''; $('colQ').value = '';
+    buildLib(); libBody.scrollTop = 0;
+  }
+  function leaveCol() { libCol = null; buildLib(); setTimeout(() => { libBody.scrollTop = shelfTop; }, 60); }
+  $('colBack').onclick = leaveCol;
+  function buildCol() {
+    const arts = artsOf(libCol), read = arts.filter(isRead).length;
+    const hours = Math.round(arts.reduce((n, b) => n + (b.words || 0), 0) / wpm() / 6) / 10;
+    $('libSub').textContent = arts.length ? `${plural(arts.length, 'article')} · ${read} read · ${hours || '<0.1'} h` : 'Nothing here yet';
+    const names = [...new Set(arts.flatMap(topicsIn))].sort(byName);
+    if (colTopic && !names.includes(colTopic)) colTopic = null;
+    $('colChips').hidden = !names.length;
+    $('colChips').innerHTML = [[null, 'All', arts.length], ...names.map((t) => [t, t, arts.filter((b) => topicsIn(b).includes(t)).length])]
+      .map(([v, t, n]) => `<button data-t="${v == null ? '' : esc(v)}" aria-pressed="${colTopic === v}" class="${colTopic === v ? 'on' : ''}"><span>${esc(t)}<small>${n}</small></span></button>`).join('');
+    $('colSortT').textContent = colSort === 'az' ? 'A–Z' : 'Recent';
+    buildColList(arts);
+  }
+  function buildColList(arts) {
+    arts = arts || artsOf(libCol);
+    const q = norm(colQuery.trim().toLowerCase());
+    let list = arts.filter((b) => (!colTopic || topicsIn(b).includes(colTopic)) && (!q || norm((b.title + ' ' + (b.author || '')).toLowerCase()).includes(q)));
+    // Recent: what is still to read first (the last opened on top; libBooks is in that order), then what is read.
+    list = colSort === 'az' ? list.slice().sort((a, b) => byName(a.title, b.title)) : [...list.filter((b) => !isRead(b)), ...list.filter(isRead)];
+    $('colList').innerHTML = list.length ? list.map((b) => {
+      const rv = reviewOf(b.id), done = !!rv.finishedAt, p = done ? 1 : progressOf(b), on = state.rec && state.rec.id === b.id;
+      return `<li class="art${on ? ' cur' : ''}${isRead(b) ? ' read' : ''}" data-open="${b.id}"><div class="art-i"><div class="art-t">${esc(b.title)}</div>` +
+        `<div class="tile-m"><span class="st">${done ? CHECK + 'Finished' : esc(progressLine(b, p))}</span>${topicsIn(b).length ? `<span>${topicsIn(b).map(esc).join(' · ')}</span>` : ''}${done && rv.rating ? starsHTML(rv.rating, 'sm') : ''}</div>` +
+        (!done && p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : '') +
+        `</div><button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></li>`;
+    }).join('') : `<li class="none">${arts.length ? 'No titles match.' : 'Tap Add to put articles in this collection.'}</li>`;
+  }
+  $('colQ').addEventListener('input', () => { colQuery = $('colQ').value; buildColList(); });
+  $('colSort').onclick = () => { colSort = colSort === 'az' ? 'recent' : 'az'; kv.set('cs:colsort', colSort); buildCol(); };
+  $('colChips').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { colTopic = b.dataset.t || null; buildCol(); } });
+  $('colMore').onclick = () => openColMenu(libCol);
+
+  const I_COL = '<svg viewBox="0 0 24 24"><rect x="4.5" y="8.5" width="15" height="11" rx="2"/><path d="M6.5 5.8h11M8.5 3.3h7"/></svg>';
+  const I_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+  const I_BOOK = '<svg viewBox="0 0 24 24"><path d="M6.5 4h11v16h-11z"/><path d="M9.5 4v16"/></svg>';
+  // A small list of choices in the ⋯ panel: [[icon, label, fn, cls]]. head: a line of text above them.
+  let choices = [];
+  function choose(head, list) {
+    menuFor = null; choices = list;
+    $('bookMenu').classList.remove('renaming');
+    $('bookMenu').innerHTML = `<div class="bm-k ch">${esc(head)}</div>` + list.map(([icon, label, , cls], i) => `<button data-ch="${i}" class="${cls || ''}">${icon}<span>${esc(label)}</span></button>`).join('') + '<button data-ch="x" class="cancel">Cancel</button>';
+    $('bookMenu').scrollTop = 0;
+    $('sheet-lib').classList.add('menu-open');
+  }
+  $('bookMenu').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ch]'); if (!b) return;
+    if (b.dataset.ch === 'x') return closeBookMenu();
+    const c = choices[+b.dataset.ch]; if (!c) return;
+    if (/danger/.test(c[3] || '') && b.dataset.armed !== '1') { b.dataset.armed = '1'; b.querySelector('span').textContent = 'Tap again to delete everything in it'; b.classList.add('armed'); return; }
+    c[2]();
+  });
+  // One text field, in the ⋯ panel at the top of the sheet (clear of the keyboard).
+  function askName(head, value, save, done) {
+    menuFor = null;
+    const m = $('bookMenu'); m.classList.add('renaming'); $('sheet-lib').classList.add('menu-open');
+    m.innerHTML = `<form class="rename" id="nameForm"><div class="bm-k">${esc(head)}</div><label>Name<input id="cnName" value="${esc(value || '')}" placeholder="Stanford Encyclopedia" autocomplete="off" enterkeyhint="done" maxlength="80"></label>` +
+      `<div class="rn-row"><button type="button" data-ch="x" class="cancel">Cancel</button><button type="submit" class="save">${save}</button></div></form>`;
+    const t = $('cnName'); t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length);
+    $('nameForm').onsubmit = (e) => {
+      e.preventDefault();
+      const v = t.value.replace(/\s+/g, ' ').trim(); if (!v) { t.focus(); return; }
+      t.blur(); closeBookMenu(); done(v);
+    };
+  }
+  function newCol(title) {
+    const c = { id: 'col:' + newId(), kind: 'col', title, added: Date.now() };
+    return CS.books.put(c).then(() => { cols.push(c); return c; });
+  }
+  // An article is named by its own heading (when it has just one top heading) rather than its file name; failing that,
+  // the file name with its dashes read as spaces. A title in the file's frontmatter stays.
+  function articleTitle(b) {
+    const doc = CS.parse(b.md, b.filename);
+    if (doc.meta && doc.meta.title) return '';
+    if (doc.chapters.length === 1 && doc.chapters[0].heading) return doc.chapters[0].title;
+    return /\s/.test(b.title) ? '' : b.title.replace(/[-_]+/g, ' ').trim();
+  }
+  function addToCol(list, id) {
+    return readIn(list).then((recs) => Promise.all(recs.map((r) => updateBook(r.id, (b) => { if (b.col !== id) delete b.topics; b.col = id; if (!b.rename) { const t = articleTitle(b); if (t) b.title = b.rename = t; } })))
+      .then(() => { showCol(id); toast(`Added ${plural(recs.length, 'article')}`); }))
+      .catch((err) => toast('Could not add: ' + err.message));
+  }
+  function askHowToAdd(list) {
+    if (openId !== 'lib') openSheet('lib');
+    if (openId !== 'lib') return; // the text editor is asking about unsaved changes
+    Promise.all([CS.cols.all()]).then(([c]) => {
+      cols = c;
+      choose(`Add ${list.length} files`, [
+        [I_COL, 'As a new collection', () => askName('New collection', '', 'Create', (t) => newCol(t).then((x) => addToCol(list, x.id)))],
+        ...cols.map((x) => [I_PLUS, `To ${x.title}`, () => { closeBookMenu(); addToCol(list, x.id); }]),
+        [I_BOOK, 'As separate books', () => { closeBookMenu(); addBooks(list); }],
+      ]);
+    });
+  }
+  function moveTo(id, col) {
+    const was = libBooks.find((b) => b.id === id) || {}, old = { col: was.col, topics: was.topics };
+    const put = (c, t) => updateBook(id, (b) => { if (c) b.col = c; else delete b.col; if (t) b.topics = t; else delete b.topics; }).then(() => { paintEndCard(); if (openId === 'lib') buildLib(); });
+    return put(col, null).then(() => toast(col ? `Moved to ${colOf(col).title}` : 'Moved to your shelf', 'Undo', () => put(old.col, old.topics)));
+  }
+  function askMove(id) {
+    const b = libBooks.find((x) => x.id === id); if (!b) return;
+    const go = (c) => () => { closeBookMenu(); moveTo(id, c); };
+    choose(b.title, [
+      ...(colOf(b.col) ? [[I_BOOK, 'Take out, onto your shelf', go(null)]] : []),
+      ...cols.filter((c) => c.id !== b.col).map((c) => [I_COL, c.title, go(c.id)]),
+      [I_PLUS, 'New collection', () => askName('New collection', '', 'Create', (t) => newCol(t).then((c) => moveTo(id, c.id)))],
+    ]);
+  }
+  // Topics of one article: tap the ones that fit, or type a new one. Saved at once.
+  function showTopics(id) {
+    const b = libBooks.find((x) => x.id === id); if (!b) return;
+    menuFor = null;
+    const m = $('bookMenu'); m.classList.add('renaming'); $('sheet-lib').classList.add('menu-open');
+    let mine = topicsIn(b).slice();
+    const known = () => [...new Set([...artsOf(b.col).flatMap(topicsIn), ...all0, ...mine])].sort(byName), all0 = mine.slice();
+    m.innerHTML = `<form class="rename topics" id="topicForm"><div class="bm-k">Topics</div><div class="bm-s">${esc(b.title)}</div><div class="tchips" id="tChips"></div>` +
+      '<label>New topic<input id="tNew" placeholder="Ethics" autocomplete="off" enterkeyhint="done" maxlength="40"></label><div class="rn-row"><button type="submit" class="save">Done</button></div></form>';
+    const paint = () => { $('tChips').innerHTML = known().map((t) => `<button type="button" class="tchip${mine.includes(t) ? ' on' : ''}" data-topic="${esc(t)}" aria-pressed="${mine.includes(t)}">${esc(t)}</button>`).join(''); };
+    const save = () => { const t = mine.slice(); updateBook(id, (r) => { if (t.length) r.topics = t; else delete r.topics; }); b.topics = t; };
+    paint();
+    $('tChips').onclick = (e) => { const c = e.target.closest('[data-topic]'); if (!c) return; const t = c.dataset.topic; if (!all0.includes(t)) all0.push(t); mine = mine.includes(t) ? mine.filter((x) => x !== t) : [...mine, t]; save(); paint(); };
+    $('topicForm').onsubmit = (e) => {
+      e.preventDefault();
+      const f = $('tNew'), v = f.value.replace(/\s+/g, ' ').trim();
+      if (!v) { f.blur(); closeBookMenu(); buildLib(); return; }
+      const t = known().find((x) => x.toLowerCase() === v.toLowerCase()) || v;
+      if (!mine.includes(t)) mine.push(t);
+      f.value = ''; save(); paint();
+    };
+  }
+  function openColMenu(id) {
+    const c = colOf(id); if (!c) return;
+    const arts = artsOf(id), cover = '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/></svg>';
+    choose(c.title, [
+      ...(libCol === id ? [] : [[I_COL, 'Open', () => { closeBookMenu(); showCol(id); }]]),
+      [I_PLUS, 'Add articles', () => { closeBookMenu(); pickFiles(id); }],
+      ['<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>', 'Rename', () => askName('Rename collection', c.title, 'Save', (t) => updateBook(id, (x) => { x.title = t; }).then(() => { buildLib(); toast('Saved'); }))],
+      [cover, c.cover ? 'Change cover image' : 'Choose cover image', () => { $('coverFile').dataset.for = id; $('coverFile').click(); }],
+      ...(c.cover ? [[cover, 'Use generated cover', () => { closeBookMenu(); updateBook(id, (x) => { delete x.cover; }).then(buildLib); }]] : []),
+      [I_BOOK, arts.length ? 'Undo collection, keep the articles' : 'Remove empty collection', () => {
+        closeBookMenu();
+        const keep = Object.assign({}, c), had = arts.map((b) => [b.id, b.topics]);
+        Promise.all(had.map(([x]) => updateBook(x, (b) => { delete b.col; delete b.topics; }))).then(() => CS.books.del(id)).then(() => {
+          libCol = null; buildLib(); paintEndCard();
+          toast('Collection removed', 'Undo', () => CS.books.put(keep).then(() => Promise.all(had.map(([x, t]) => updateBook(x, (b) => { b.col = id; if (t) b.topics = t; })))).then(() => { paintEndCard(); if (openId === 'lib') buildLib(); }));
+        });
+      }],
+      ...(arts.length ? [['<svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/></svg>', `Delete with its ${plural(arts.length, 'article')}`, () => {
+        closeBookMenu();
+        Promise.all(arts.map((b) => CS.books.del(b.id))).then(() => CS.books.del(id)).then(() => {
+          arts.forEach((b) => dropKeys(b.id)); libCol = null;
+          if (state.rec && arts.some((b) => b.id === state.rec.id)) CS.books.all().then((a) => openBook(a[0]));
+          buildLib(); toast('Collection deleted');
+        });
+      }, 'danger']] : []),
+    ]);
+  }
 
   /* ---- Per-book menu: cover, delete ---- */
   let menuFor = null;
@@ -1779,12 +2023,14 @@
         ? `<button data-act="review"><svg viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/></svg>Your review</button>` +
           `<button data-act="again"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 1 2.2 5.1"/><path d="M5 18v-4.5h4.5"/></svg>Read again</button>`
         : `<button data-act="finish"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.8-5.2"/></svg>Mark as finished</button>`) +
+      `<button data-act="move"><svg viewBox="0 0 24 24"><rect x="4.5" y="8.5" width="15" height="11" rx="2"/><path d="M6.5 5.8h11M8.5 3.3h7"/></svg>${b.col ? 'Move or take out' : 'Move to a collection'}</button>` +
+      (b.col ? `<button data-act="topics"><svg viewBox="0 0 24 24"><path d="M4 11.5V5.5A1.5 1.5 0 0 1 5.5 4h6l8.5 8.5-7.5 7.5z"/><circle cx="8.6" cy="8.6" r="1.2"/></svg>Topics</button>` : '') +
       `<button data-act="sections"><svg viewBox="0 0 24 24"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5M12 11.5v6M9 14.5h6"/></svg>Add sections</button>` +
       `<button data-act="edit"><svg viewBox="0 0 24 24"><path d="M8 7.5L3.5 12 8 16.5M16 7.5l4.5 4.5-4.5 4.5M13.5 5l-3 14"/></svg>Edit text</button>` +
       `<button data-act="rename"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Rename</button>` +
       `<button data-act="cover"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/></svg>${b.cover ? 'Change cover image' : 'Choose cover image'}</button>` +
       (b.cover ? `<button data-act="uncover"><svg viewBox="0 0 24 24"><path d="M5 5l14 14"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/></svg>Use generated cover</button>` : '') +
-      `<button data-act="del" class="danger"><svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/></svg><span>Delete book</span></button>` +
+      `<button data-act="del" class="danger"><svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/></svg><span>${b.col ? 'Delete article' : 'Delete book'}</span></button>` +
       `<button data-act="cancel" class="cancel">Cancel</button>`;
     $('sheet-lib').classList.add('menu-open');
   }
@@ -1815,6 +2061,12 @@
     $('bookMenu').classList.remove('renaming');
     $('sheet-lib').classList.remove('menu-open');
   }
+  // Everything kept beside a book or article: place, highlights, review, reading time.
+  function dropKeys(id) {
+    if (acc && acc.id === id) acc = null;
+    for (const k of ['pos', 'pins', 'pins-old', 'opened', 'review', 'started', 'time']) kv.del('cs:' + k + ':' + id);
+    kv.del(annKey(id));
+  }
   $('bmScrim').addEventListener('click', () => closeBookMenu());
   $('bookMenu').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]'); if (!btn || !menuFor) return;
@@ -1824,6 +2076,8 @@
     if (act === 'finish' || act === 'review') { closeBookMenu(); return openFinish(id, 'lib'); }
     if (act === 'again') { closeBookMenu(); return readAgain(id); }
     if (act === 'rename') return showRename(id);
+    if (act === 'move') return askMove(id);
+    if (act === 'topics') return showTopics(id);
     if (act === 'edit') {
       closeBookMenu();
       return CS.books.get(id).then((b) => { if (!b) return; if (!state.rec || state.rec.id !== id) openBook(b); openMdEditor(); });
@@ -1834,14 +2088,13 @@
     if (act === 'del') {
       // Two taps (confirm() is blocked in some embedded viewers).
       if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.querySelector('span').textContent = 'Tap again to delete'; btn.classList.add('armed'); return; }
+      const gone = libBooks.find((b) => b.id === id);
       closeBookMenu();
       CS.books.del(id).then(() => {
-        if (acc && acc.id === id) acc = null;
-        kv.del('cs:pos:' + id); kv.del('cs:pins:' + id); kv.del('cs:pins-old:' + id); kv.del('cs:opened:' + id); kv.del(annKey(id));
-        kv.del('cs:review:' + id); kv.del('cs:started:' + id); kv.del('cs:time:' + id);
+        dropKeys(id);
         if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
         buildLib();
-        toast('Book deleted');
+        toast(gone && gone.col ? 'Article deleted' : 'Book deleted');
       });
     }
   });
@@ -1923,8 +2176,9 @@
     } catch {}
     location.replace(location.pathname + '?fresh=' + Date.now());
   };
-  $('btnAdd').onclick = () => $('file').click();
-  $('file').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+  const pickFiles = (col) => { $('file').dataset.col = col || ''; $('file').click(); };
+  $('btnAdd').onclick = () => pickFiles(libCol);
+  $('file').addEventListener('change', (e) => { const fs = Array.from(e.target.files || []), col = e.target.dataset.col; e.target.value = ''; e.target.dataset.col = ''; addFiles(fs, col); });
   $('btnPaste').onclick = () => { $('pasteBox').hidden = !$('pasteBox').hidden; if (!$('pasteBox').hidden) { $('sheet-lib').querySelector('.sbody').scrollTop = 0; $('pasteText').focus(); } };
   $('btnPasteCancel').onclick = () => { $('pasteBox').hidden = true; $('pasteText').value = ''; };
   $('btnPasteAdd').onclick = () => {
@@ -1939,7 +2193,7 @@
   addEventListener('dragenter', (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) { dragDepth++; document.body.classList.add('dragging'); e.preventDefault(); } });
   addEventListener('dragover', (e) => { if (document.body.classList.contains('dragging')) e.preventDefault(); });
   addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
-  addEventListener('drop', (e) => { if (!document.body.classList.contains('dragging')) return; e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); addFiles(e.dataTransfer.files); });
+  addEventListener('drop', (e) => { if (!document.body.classList.contains('dragging')) return; e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); addFiles(e.dataTransfer.files, openId === 'lib' ? libCol : null); });
 
   /* ================= Editing the book's text ================= */
   /* Every edit (a heading in Contents, or the whole text in the editor) is saved the same way: the new
@@ -2307,7 +2561,9 @@
 
   /* ================= Sheets ================= */
   let openId = null;
-  const builders = { aa: buildAa, toc: buildToc, pins: buildPins, lib: buildLib, search: () => runSearch(), finish: buildFinish };
+  const builders = { aa: buildAa, toc: buildToc, pins: () => { annBooks = null; buildPins(); },
+    // Reading something from a collection: the Library opens at that collection if you left it there; else at the shelf.
+    lib: () => { if (!stayInCol && !(state.rec && state.rec.col === libCol)) libCol = null; stayInCol = false; buildLib(); }, search: () => runSearch(), finish: buildFinish };
   function openSheet(id) {
     if (openId === id) return closeSheet();
     // The text editor holds unsaved changes: ask first (two taps).
@@ -2444,6 +2700,7 @@
 
   (kv.get('cs:init', false) ? Promise.resolve() : addSample().then(() => kv.set('cs:init', true)))
     .then(() => CS.books.all())
+    .then((all) => CS.cols.all().then((c) => { cols = c; return all; }))
     .then((all) => {
       const last = kv.get('cs:last', null);
       openBook(all.find((b) => b.id === last) || all.find((b) => b.id === 'sample') || all[0]);

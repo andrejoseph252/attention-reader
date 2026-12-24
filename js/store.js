@@ -54,8 +54,12 @@
   }
 
   CS.kv = kv;
+  // Collections (a named group of articles: { id: 'col:…', kind: 'col', title, cover?, added }) live in the same store
+  // as the books; an article points at its collection with `col`. books.all() returns books and articles only.
+  const isCol = (x) => !!x && x.kind === 'col';
+  CS.cols = { all: () => pick().then((b) => b.api.all()).then((a) => a.filter(isCol)) };
   CS.books = {
-    all: () => pick().then((b) => b.api.all()),
+    all: () => pick().then((b) => b.api.all()).then((a) => a.filter((x) => !isCol(x))),
     get: (id) => pick().then((b) => b.api.get(id)),
     put: (x) => pick().then((b) => b.api.put(x)),
     del: (id) => pick().then((b) => b.api.del(id)),
