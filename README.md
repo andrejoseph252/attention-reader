@@ -62,6 +62,8 @@ Bold, italics, links and code work as usual. See `sample.md`, which also loads o
 
 Fonts are served with the app from `fonts/` (Newsreader, Literata, Geist, Geist Mono; SIL Open Font License, licence files alongside) and cached for offline use, with system fonts as fallbacks. A book without an uploaded cover gets a generated one (one of seven designs, picked from its title); an uploaded cover is shown exactly as uploaded.
 
+The app icon is a bookworm curled into a C around three stepped lines. `icons/icon.svg` is the source for the 180, 192 and 512 px icons, `icon-maskable-512.png` is the same art inside Android's safe area, and `favicon.svg` / `favicon-32.png` show only the face so it reads in a browser tab.
+
 ## Develop
 
 ```sh
