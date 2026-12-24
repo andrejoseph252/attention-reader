@@ -42,8 +42,7 @@
     ['rose', 'Rose', '#FF8AA6', '#B42952'], ['violet', 'Violet', '#B9A2FF', '#6B4BC8'], ['graphite', 'Graphite', '#C7C7CC', '#48484A']];
   const COLW = { narrow: '34rem', medium: '40rem', wide: '52rem' };
   const px = (v) => v + 'px', em = (d) => (v) => (+v).toFixed(d) + 'em';
-  // Five tabs: Look (skin, face, size), Shape (the clause tree), Turns (turn words), Flow, More.
-  // Controls with store 'flow' edit Flow reading's own settings (cs:flow, through CS.flow).
+  // Four tabs: Look (skin, face, size), Shape (the clause tree), Turns (turn words), More.
   const SECTIONS = [
     ['look', 'Look', [
       { type: 'themes' },
@@ -70,14 +69,6 @@
       { k: 'hpiv', type: 'switch', label: 'Pivots', sample: ['piv', 'but, because, if, however'] },
       { k: 'hmeta', type: 'switch', label: 'Dates & citations', sample: ['date', '185 C.E. · (Mark 8:27)'] },
     ]],
-    ['flow', 'Flow', [
-      { k: 'wpm', store: 'flow', type: 'range', label: 'Flow speed', min: 80, max: 900, step: 5, fmt: (v) => v + ' wpm', note: 'While Flow plays, drag up or down anywhere on the page to change it.' },
-      { k: 'chunk', store: 'flow', type: 'seg', label: 'Appears', opts: [['word', 'Word by word'], ['few', 'A few words'], ['clause', 'By clause']] },
-      { k: 'ahead', store: 'flow', type: 'seg', label: 'Text ahead', opts: [['hidden', 'Hidden'], ['faint', 'Faint']] },
-      { k: 'fade', store: 'flow', type: 'switch', label: 'Fade words in', note: 'Off: words just appear.' },
-      { k: 'dim', store: 'flow', type: 'switch', label: 'Soften what\'s read', note: 'Earlier text stays, a little dimmer.' },
-      { k: 'pauses', store: 'flow', type: 'switch', label: 'Natural pauses', note: 'Rest a beat at commas, sentence ends and new thoughts.' },
-    ]],
     ['more', 'More', [
       { k: 'autohide', type: 'switch', label: 'Hide bars while reading', note: 'They slide away as you scroll down and come back when you scroll up.' },
       { k: 'taps', type: 'seg', label: 'Tapping the page', opts: [['bars', 'Shows bars'], ['pages', 'Turns pages']], note: 'Turns pages: tap the left third to go back a screen, the right third to go on, the middle for the bars. Double-tap still highlights a line.' },
@@ -86,11 +77,7 @@
       { k: 'wake', type: 'switch', label: 'Keep screen on', needs: 'wakeLock', note: 'While a book is open. The screen may sleep again after 10 minutes without scrolling.' },
     ]],
   ];
-  const CONTROLS = SECTIONS.flatMap((sec) => sec[2]).filter((c) => c.k && !c.store);
-  const FLOWCTL = SECTIONS.flatMap((sec) => sec[2]).filter((c) => c.store === 'flow');
-  // A control's current value, and setting it: the reading settings (S) or Flow's own.
-  const getV = (c) => (c.store === 'flow' ? (CS.flow ? CS.flow.settings[c.k] : undefined) : S[c.k]);
-  const ctlOf = (k, store) => (store === 'flow' ? FLOWCTL : CONTROLS).find((c) => c.k === k);
+  const CONTROLS = SECTIONS.flatMap((sec) => sec[2]).filter((c) => c.k);
   const pct = (c, v) => ((Math.min(c.max, Math.max(c.min, +v)) - c.min) / (c.max - c.min) * 100).toFixed(1) + '%';
 
   function loadSettings() {
@@ -146,10 +133,10 @@
   const PREVIEW = `<div class="tg"><p class="cl"><span class="pn">12</span>${CS.inline('The text did NOT say so,')}</p><blockquote><p class="cl">${CS.inline('but IF you read it in 185 C.E.,')}</p><blockquote><p class="cl">${CS.inline('you would never miss the turn.')}</p></blockquote></blockquote></div>`;
   const FACES = { serif: '"Newsreader", Georgia, serif', book: '"Literata", Georgia, serif', sans: '"Geist", system-ui, sans-serif', mono: '"Geist Mono", ui-monospace, monospace' };
   function segHTML(c) {
-    const cur = getV(c), st = c.store ? ` data-store="${c.store}"` : '';
+    const cur = S[c.k];
     const label = (v, t) => (c.faces ? `<span class="ag" style="font-family:${FACES[v].replace(/"/g, '&quot;')}">Ag</span><small>${t}</small>` : t);
-    return `<div class="ctl${c.only ? ' only-' + c.only : ''}"><div class="clabel" id="lb-${c.store || ''}${c.k}">${c.label}</div>` +
-      `<div class="seg${c.faces ? ' faces' : ''}" role="radiogroup" aria-labelledby="lb-${c.store || ''}${c.k}" data-key="${c.k}"${st}>` +
+    return `<div class="ctl${c.only ? ' only-' + c.only : ''}"><div class="clabel" id="lb-${c.k}">${c.label}</div>` +
+      `<div class="seg${c.faces ? ' faces' : ''}" role="radiogroup" aria-labelledby="lb-${c.k}" data-key="${c.k}">` +
       c.opts.map(([v, t]) => `<button role="radio" aria-checked="${cur === v}" aria-label="${t}" data-v="${v}" class="${cur === v ? 'on' : ''}">${label(v, t)}</button>`).join('') +
       `</div>${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
   }
@@ -162,15 +149,15 @@
   function ctlHTML(c) {
     if (c.wide && innerWidth < 640) return '';
     if (c.type === 'seg') return segHTML(c);
-    const v = getV(c), id = (c.store ? c.store + '-' : '') + c.k;
+    const v = S[c.k], id = c.k;
     if (c.type === 'range') {
       return `<div class="ctl slider"><label for="sl-${id}">${c.label}</label><output id="out-${id}" for="sl-${id}">${c.fmt(v)}</output>` +
-        `<input type="range" id="sl-${id}" data-k="${c.k}"${c.store ? ` data-store="${c.store}"` : ''} min="${c.min}" max="${c.max}" step="${c.step}" value="${v}" style="--pct:${pct(c, v)}">${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
+        `<input type="range" id="sl-${id}" data-k="${c.k}" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}" style="--pct:${pct(c, v)}">${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
     }
     if (c.type === 'switch') {
       const off = c.needs && !(c.needs in navigator);
       const sub = off ? 'Not available in this browser.' : c.sample ? `<span class="${c.sample[0]}">${c.sample[1]}</span>` : c.note || '';
-      return `<button class="ctl swrow" role="switch" data-sw="${c.k}"${c.store ? ` data-store="${c.store}"` : ''} aria-checked="${!off && !!v}"${off ? ' disabled' : ''}>` +
+      return `<button class="ctl swrow" role="switch" data-sw="${c.k}" aria-checked="${!off && !!v}"${off ? ' disabled' : ''}>` +
         `<span class="swl">${c.label}${sub ? `<small>${sub}</small>` : ''}</span><i class="sw" aria-hidden="true"></i></button>`;
     }
     if (c.type === 'themes') {
@@ -216,9 +203,8 @@
   $('aaBody').addEventListener('click', (e) => {
     const seg = e.target.closest('.seg button');
     if (seg) {
-      const key = seg.parentElement.dataset.key, flow = seg.parentElement.dataset.store === 'flow';
+      const key = seg.parentElement.dataset.key;
       seg.parentElement.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === seg); b.setAttribute('aria-checked', b === seg); });
-      if (flow) { if (CS.flow) CS.flow.set(key, seg.dataset.v); return; }
       S[key] = seg.dataset.v;
       applySettings(true); return;
     }
@@ -236,10 +222,6 @@
       applySettings(false); return;
     }
     const sw = e.target.closest('[data-sw]');
-    if (sw && !sw.disabled && sw.dataset.store === 'flow') {
-      const on = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', on);
-      if (CS.flow) CS.flow.set(sw.dataset.sw, on); return;
-    }
     if (sw && !sw.disabled) {
       const k = sw.dataset.sw; S[k] = !S[k]; sw.setAttribute('aria-checked', S[k]);
       applySettings(true); return;
@@ -256,10 +238,9 @@
   let slide = null; // the place mark of the current burst (or false: no book)
   $('aaBody').addEventListener('input', (e) => {
     const k = e.target.dataset.k; if (!k) return;
-    const store = e.target.dataset.store, c = ctlOf(k, store), v = +e.target.value;
+    const c = CONTROLS.find((x) => x.k === k), v = +e.target.value;
     e.target.style.setProperty('--pct', pct(c, v));
-    $('out-' + (store ? store + '-' : '') + k).textContent = c.fmt(v);
-    if (store === 'flow') { if (CS.flow) CS.flow.set(k, v); return; }
+    $('out-' + k).textContent = c.fmt(v);
     S[k] = v;
     if (k === 'wpm') { applySettings(false); refreshBookHead(); return; }
     if (slide === null) {
@@ -299,7 +280,7 @@
   /* ================= Reading time ================= */
   // Counts active reading only, per book: cs:time:<id> (seconds) and cs:started:<id> (the first activity; 0 = the
   // book was already part-read before this was tracked). A second counts when the page is visible, no sheet is open,
-  // and the reader scrolled or touched the page in the last idleMs, or Flow is playing.
+  // and the reader scrolled or touched the page in the last idleMs.
   const TRACK = CS.tracking = { idleMs: 60000 };
   let acc = null, lastAct = 0, lastTick = Date.now(), accSince = 0;
   const numKv = (k) => { const v = kv.get(k, 0); return Number.isFinite(v) && v > 0 ? v : 0; };
@@ -323,9 +304,7 @@
   setInterval(() => {
     const now = Date.now(), dt = Math.min(1.5, (now - lastTick) / 1000); lastTick = now;
     if (!acc || document.hidden || openId) return;
-    const flowing = !!(CS.flow && CS.flow.playing);
-    if (!flowing && now - lastAct >= TRACK.idleMs) return;
-    if (flowing) ensureStarted();
+    if (now - lastAct >= TRACK.idleMs) return;
     acc.secs += dt; acc.dirty = true;
     if (++accSince >= 10) { accSince = 0; flushTime(); }
   }, 1000);
@@ -385,7 +364,7 @@
 
   function showEmpty() {
     flushTime(); acc = null;
-    state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = [];
+    state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = []; paintStop();
     hideBar();
     $('book').innerHTML = '<div class="empty"><div class="ei" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 4.5v15M8.5 4.5v15M4.5 4.5h4M4.5 19.5h4"/><path d="M12.4 5.6l3-.8 3.9 14.5-3 .8z"/></svg></div><b>Your shelf is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
     $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = ''; $('top').style.setProperty('--p', 0); lastP = '';
@@ -429,7 +408,6 @@
     return edit;
   }
   function openBook(rec, edit) {
-    if (CS.flow && CS.flow.active) CS.flow.stop();
     if (!rec) return showEmpty();
     if (!edit) edit = parserUpgrade(rec) || undefined;
     const book = CS.parse(rec.md, rec.filename);
@@ -449,6 +427,7 @@
     state.anns = loadAnns(rec.id);
     const migrated = migratePins(rec.id, ctx);
     if (M.paint(state.clauses, state.anns, null, ctx) || migrated) saveAnns();
+    paintStop();
     if (migrated) setTimeout(() => toast(`Your ${migrated === 1 ? 'pin is' : migrated + ' pins are'} now line highlight${migrated === 1 ? '' : 's'}`, '', null, 4200), 600);
     if (edit) edit.lost = state.anns.filter((a) => a.orphan).length;
     if (edit && edit.quiet && edit.lost) setTimeout(() => toast(`${edit.lost} annotation${edit.lost === 1 ? '' : 's'} could not be found after an update`), 400);
@@ -748,7 +727,10 @@
     const okPt = (p) => p && Number.isInteger(p.i) && Number.isInteger(p.o) && p.i >= 0 && p.o >= 0;
     return (Array.isArray(raw) ? raw : []).filter((a) => a && a.id && okPt(a.s) && okPt(a.e) && typeof a.text === 'string');
   }
-  function saveAnns() { if (state.rec) kv.set(annKey(state.rec.id), state.anns.map(({ orphan, ...a }) => a)); }
+  const lastStop = () => state.anns.filter((a) => a.line && !a.orphan).sort((x, y) => y.t - x.t)[0];
+  // The bar's Bookmark is filled in when there is a line to go back to.
+  const paintStop = () => $('btnStop').classList.toggle('has', !!lastStop());
+  function saveAnns() { paintStop(); if (state.rec) kv.set(annKey(state.rec.id), state.anns.map(({ orphan, ...a }) => a)); }
   const findAnn = (id) => state.anns.find((a) => a.id === id);
   // Paint again just the clauses these annotations (old and new versions) touch.
   function repaint(...anns) {
@@ -1240,7 +1222,7 @@
 
   /* ---- "Back to where you stopped": the most recent line highlight ---- */
   $('btnStop').addEventListener('click', () => {
-    const last = state.anns.filter((a) => a.line && !a.orphan).sort((x, y) => y.t - x.t)[0];
+    const last = lastStop();
     if (!last) { toast('Double-tap a line to mark where you stopped'); return; }
     jumpWithReturn(last.s.i);
   });
@@ -1513,11 +1495,6 @@
       (rv.finishedAt
         ? `<div class="end-fin"><span class="end-ok">${CHECK}Finished ${esc(fmtDate(rv.finishedAt))}</span>${rv.rating ? starsHTML(rv.rating, 'md') : ''}</div><button class="btn" id="endReview">See your review</button>`
         : '<button class="btn primary" id="endFinish">' + (state.rec.col ? 'Finish article' : 'Finish book') + '</button>');
-  }
-  function showEnd() {
-    const el = $('endcard'); if (!el) return;
-    state.progScrollUntil = Date.now() + 1200;
-    el.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
   }
 
   let fin = null, finT = null, celebrateT = null;
@@ -2339,6 +2316,7 @@
     b.classList.toggle('save', tocEditing);
     b.hidden = !state.book;
     $('sheet-toc').classList.toggle('editing', tocEditing);
+    $('tocSearch').hidden = tocEditing || !state.book;
   }
   function setTocEditing(on) {
     if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#tocBody')) document.activeElement.blur();
@@ -2629,6 +2607,7 @@
   }
   document.querySelectorAll('#pill button[data-sheet]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
   $('where').onclick = () => openSheet('toc');
+  $('tocSearch').onclick = () => openSheet('search');
   $('scrim').addEventListener('click', () => closeSheet());
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (noteCtx) { closeNote(); return; } if (bar.mode) { hideBar(); return; } if ($('sheet-lib').classList.contains('menu-open')) closeBookMenu(); else closeSheet(); }
@@ -2730,6 +2709,7 @@
   addEventListener('pagehide', () => { clearTimeout(saveT); if (state.rec) { savePosNow(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden && state.rec) { savePosNow(); } });
 
+  kv.del('cs:flow'); // settings of the removed Flow reading
   (kv.get('cs:init', false) ? Promise.resolve() : addSample().then(() => kv.set('cs:init', true)))
     .then(() => CS.books.all())
     .then((all) => CS.cols.all().then((c) => { cols = c; return all; }))
@@ -2738,9 +2718,6 @@
       openBook(all.find((b) => b.id === last) || all.find((b) => b.id === 'sample') || all[0]);
     })
     .catch((err) => { console.warn(err); openBook({ id: 'sample', md: CS.SAMPLE, filename: '' }); });
-
-  // For js/flow.js (loaded after this file).
-  CS.app = { scroller, state, topClause, setChrome, closeSheet, toast, savePosNow, wakePoke, showEnd };
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/[?&]nosw\b/.test(location.search)) {
     // updateViaCache 'none': always fetch a fresh sw.js. Also check for a new one whenever the app comes back to the front.

@@ -163,8 +163,8 @@ html.standalone[data-skin="day"] .where::after { background: #8EA6FF; box-shadow
   /* Positioned from the top with --app-h, never bottom:0 (see the head script). */
   position: fixed; z-index: 20; left: 50%; top: calc(var(--app-h) - var(--bar-b));
   transform: translate(-50%, -100%);
-  display: flex; align-items: center; gap: 2px; padding: 6px;
-  border-radius: var(--r-full); background: var(--glass);
+  display: flex; align-items: center; gap: 0; padding: 5px; width: min(calc(100vw - 32px), 400px);
+  border-radius: 25px; background: var(--glass);
   -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7);
   box-shadow: inset 0 0 0 .5px var(--line2), inset 0 1px 0 rgba(255,255,255,.06), 0 18px 44px rgba(0,0,0,.32), 0 2px 8px rgba(0,0,0,.14);
   font-family: var(--ui);
@@ -175,13 +175,14 @@ html.standalone[data-skin="day"] .where::after { background: #8EA6FF; box-shadow
 body::after { content: ""; position: fixed; left: 0; right: 0; top: calc(var(--app-h) - var(--bar-b) - 112px); z-index: 19; height: calc(var(--bar-b) + 112px + 120px); pointer-events: none;
   background: linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--bg) 72%, transparent) 34px, color-mix(in srgb, var(--bg) 96%, transparent) 62px, var(--bg) 92px); transition: opacity .3s; }
 .chrome-hidden::after { opacity: 0; }
-#pill button { width: 44px; height: 46px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--dim); transition: background-color var(--dur-1), color var(--dur-1); }
-#pill button svg { width: 23px; height: 23px; }
+/* Five equal buttons, each an icon over its name. */
+#pill button { flex: 1; min-width: 0; height: 52px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: var(--dim); transition: background-color var(--dur-1), color var(--dur-1); }
+#pill button svg { width: 22px; height: 22px; stroke-width: 1.6; }
+#pill button span { font: var(--fw-med) var(--fz-micro)/1 var(--ui); letter-spacing: -.005em; white-space: nowrap; }
 #pill button:active, #pill button.on { background: var(--raise); color: var(--ink); }
-#pill .aa { font: var(--fw-semi) 18px/1 var(--ui); letter-spacing: -.03em; }
-#pill #btnFlow { width: 54px; margin: 0 4px; background: var(--accent); color: var(--accent-ink); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.2), 0 6px 22px color-mix(in srgb, var(--accent) 45%, transparent); }
-#pill #btnFlow svg { width: 20px; height: 20px; }
-#pill #btnFlow:active { filter: brightness(.92); }
+#pill .aa { height: 22px; font: var(--fw-semi) 18px/22px var(--ui); letter-spacing: -.03em; }
+/* A line to go back to: the bookmark is filled in. */
+#pill #btnStop.has svg { color: var(--accent); fill: currentColor; }
 
 /* ---------- Reading column ---------- */
 #reader {
@@ -590,7 +591,7 @@ textarea#pasteText:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
 
 /* Toast */
 #toast {
-  position: fixed; z-index: 40; left: 50%; top: calc(var(--app-h) - var(--bar-b) - 68px);
+  position: fixed; z-index: 40; left: 50%; top: calc(var(--app-h) - var(--bar-b) - 72px);
   transform: translate(-50%, calc(-100% + 16px)) scale(.97); opacity: 0; pointer-events: none;
   /* max-content: at left 50% it would otherwise shrink to half the screen and wrap short messages. */
   display: flex; align-items: center; gap: var(--sp-1); width: max-content; max-width: calc(100vw - 32px); min-height: 48px;
@@ -940,6 +941,10 @@ body.dragging #dropzone { display: grid; }
 #results li.isnote .loc { color: var(--accent); }
 
 /* ---------- Contents: edit mode ---------- */
+.tocsearch { display: flex; align-items: center; gap: 9px; width: 100%; height: var(--tap); margin: 2px 0 14px; padding: 0 13px; border-radius: var(--r-m); background: var(--panel2); box-shadow: inset 0 0 0 .5px var(--line); color: var(--dim); font: var(--fz-xl) var(--ui); }
+.tocsearch[hidden] { display: none; }
+.tocsearch svg { width: 18px; height: 18px; flex: none; stroke-width: 1.8; }
+.tocsearch:active { opacity: .7; }
 .tochead .nbtn.save { font-weight: var(--fw-semi); }
 /* Room below the last heading, so any row can be scrolled up clear of the keyboard. */
 #sheet-toc.editing .sbody { padding-bottom: calc(var(--safe-b) + var(--sp-5) + var(--kb, 0px) + 30vh); }
@@ -1034,127 +1039,6 @@ body.dragging #dropzone { display: grid; }
 .inset .tg:last-child { margin-bottom: 14px; }
 [data-mode="prose"] .inset { padding-bottom: 3px; }
 
-/* ---------- Flow reading (js/flow.js) ---------- */
-/* Ahead of the reader: hidden but still taking its space, so nothing moves as it appears. */
-.flow .fl-future { visibility: hidden; }
-.flow.fl-faint .fl-future { visibility: visible; }
-.flow.fl-faint .cl.fl-future, .flow.fl-faint :is(h1, h2, h3, h4, h5, h6, hr, pre, .chapnav, .book-head, .chrule).fl-future { opacity: .16; }
-.flow.fl-faint blockquote.fl-future { border-left-color: color-mix(in srgb, var(--rail) 30%, transparent); }
-.flow.fl-faint .inset.fl-future { background: transparent; box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--line2) 40%, transparent); }
-/* The clause being read: words just appear (or fade in with the "Fade words in" option). */
-.flow .cl.fl-cur .fw { opacity: 0; }
-.flow.fl-faint .cl.fl-cur .fw { opacity: .16; }
-.flow .cl.fl-cur .fw.in { opacity: 1; }
-.flow.fl-fade .cl.fl-cur .fw.in { opacity: 0; animation: fl-in .26s ease-out forwards; }
-@keyframes fl-in { from { opacity: 0; } to { opacity: 1; } }
-.flow.fl-fade.fl-faint .cl.fl-cur .fw.in { animation-name: fl-in-faint; }
-@keyframes fl-in-faint { from { opacity: .16; } to { opacity: 1; } }
-/* The newest word carries a thin accent caret. */
-.flow .cl.fl-cur .fw.last { position: relative; }
-.flow .cl.fl-cur .fw.last::after { content: ""; position: absolute; right: -4px; top: .12em; bottom: .02em; width: 2px; border-radius: 1px; background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); }
-/* Behind the reader: still there to glance back at, a little softer. */
-.flow.fl-dim .cl.fl-read { opacity: .42; transition: opacity .8s ease; }
-.flow .cl { -webkit-user-select: none; user-select: none; }
-.flow:not(.fl-playing) .cl { -webkit-user-select: text; user-select: text; }
-
-/* Flow status line: replaces the header while playing */
-#flhead { position: fixed; z-index: 21; left: 0; right: 0; top: 0; padding: calc(var(--safe-t) + var(--cushion)) var(--colpad-r) 12px var(--colpad-l);
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none;
-  background: linear-gradient(180deg, var(--bg) 60%, color-mix(in srgb, var(--bg) 0%, transparent));
-  font: var(--fw-med) var(--fz-micro)/1.3 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3);
-  opacity: 0; transition: opacity var(--dur-2); }
-.fl-playing #flhead { opacity: 1; }
-#flhead b { color: var(--ink); font-weight: var(--fw-med); }
-#flhead b::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 10px; vertical-align: 1px; box-shadow: 0 0 10px var(--accent); }
-#flhead span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-html.standalone:is([data-skin="sepia"], [data-skin="day"]) #flhead { background: var(--cap); border-radius: 0 0 22px 22px; padding-bottom: 14px; color: rgba(246,241,232,.62); }
-html.standalone:is([data-skin="sepia"], [data-skin="day"]) #flhead b { color: #F6F1E8; }
-
-.flow #pill { display: none; }
-#flowbar {
-  position: fixed; z-index: 22; left: 50%; top: calc(var(--app-h) - var(--bar-b));
-  transform: translate(-50%, -100%); display: flex; align-items: center; gap: 2px; padding: 6px;
-  border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7);
-  box-shadow: inset 0 0 0 .5px var(--line2), inset 0 1px 0 rgba(255,255,255,.06), 0 18px 44px rgba(0,0,0,.32);
-  font-family: var(--ui); opacity: 0; transition: opacity .25s, transform .34s var(--ease);
-}
-#flowbar[hidden] { display: none; }
-.fl-on #flowbar { opacity: 1; }
-#flowbar button { width: 44px; height: 46px; border-radius: 999px; display: grid; place-items: center; color: var(--dim); }
-#flowbar button:active { background: var(--raise); color: var(--ink); }
-#flowbar .play { width: 56px; height: 50px; margin: 0 4px; background: var(--accent); color: var(--accent-ink); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.2), 0 6px 22px color-mix(in srgb, var(--accent) 45%, transparent); }
-#flowbar .play:active { background: var(--accent); color: var(--accent-ink); filter: brightness(.92); }
-#flowbar .play svg { width: 22px; height: 22px; }
-.flspd { display: flex; align-items: center; border-radius: 999px; background: var(--raise); box-shadow: inset 0 0 0 .5px var(--line); margin: 0 2px; }
-#flowbar .flspd button { width: 44px; }
-#flowbar .flspd svg { width: 19px; height: 19px; }
-.flw { min-width: 48px; text-align: center; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.flw b { display: block; font: var(--fw-semi) var(--fz-xl)/1.05 var(--ui); letter-spacing: -.02em; color: var(--ink); }
-.flw small { font: var(--fw-med) 9px/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
-#flowbar .flsep { width: .5px; height: 22px; background: var(--line2); margin: 0 3px; flex: none; }
-/* While playing the bar quietens down, so only the text pulls the eye. */
-.fl-playing #flowbar { opacity: .55; }
-.fl-playing #flowbar:hover, .fl-playing #flowbar:focus-within { opacity: 1; }
-#flowopts {
-  position: fixed; z-index: 23; left: 50%; top: calc(var(--app-h) - var(--bar-b) - 62px - 10px);
-  transform: translate(-50%, -100%); width: min(370px, calc(100vw - 24px));
-  padding: 18px 18px 8px; border-radius: 26px;
-  background: radial-gradient(70% 120px at 88% 0, color-mix(in srgb, var(--accent) 12%, transparent), transparent 75%), var(--panel);
-  box-shadow: inset 0 0 0 .5px var(--line2), 0 24px 60px rgba(0,0,0,.45); font: var(--fz-l)/1.35 var(--ui); color: var(--ink);
-}
-#flowopts[hidden] { display: none; }
-.flo-h { font: var(--fw-semi) var(--fz-2xl)/1.1 var(--ui); letter-spacing: -.03em; margin: 0 2px 4px; }
-.flo-l { font: var(--fw-med) var(--fz-micro)/1.3 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); margin: 16px 2px 8px; }
-#flowopts .seg button { min-height: 40px; }
-.flsw { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; border-top: .5px solid var(--line); margin-top: 14px; min-height: 44px; }
-.flsw + .flsw { margin-top: 0; }
-.flsw b { display: block; font-weight: var(--fw-med); }
-.flsw small { display: block; font-size: var(--fz-m); color: var(--dim); margin-top: 2px; }
-.flsw input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
-@media (prefers-reduced-motion: reduce) { .flow .cl.fl-cur .fw.in { animation-duration: .01s; } }
-
-/* Flow: while playing, the text is a speed stick (drag up = faster, down = slower). The page is kept from scrolling
-   under the thumb by flow.js cancelling touchmove, not by touch-action: iOS Safari keeps a scroller's touch-action
-   after it changes back, which left the page unable to scroll when paused. */
-#flstick {
-  position: fixed; z-index: 60; width: 64px; height: 196px; pointer-events: none;
-  transform: translate(-50%, -50%) scale(.92); opacity: 0; transition: opacity .15s, transform .15s;
-  border-radius: 32px; background: linear-gradient(180deg, rgba(36,36,40,.72), rgba(16,16,18,.72));
-  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.16), inset 0 1px 0 rgba(255,255,255,.08), 0 20px 50px rgba(0,0,0,.5);
-  -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); font-family: var(--ui);
-}
-#flstick.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-#flstick i {
-  position: absolute; left: 50%; transform: translateX(-50%); font: 500 18px/1 var(--ui);
-  font-style: normal; color: rgba(255, 255, 255, .45); transition: color .12s;
-}
-#flstick .fls-up { top: 14px; }
-#flstick .fls-dn { bottom: 14px; }
-#flstick.up .fls-up, #flstick.dn .fls-dn { color: var(--accent, #F4AE52); }
-/* Centre tick and a ruler below it */
-#flstick .fls-tk { position: absolute; left: 50%; top: 50%; width: 22px; height: 1.5px; margin: -.75px 0 0 -11px; border-radius: 1px; background: rgba(255,255,255,.5); }
-#flstick .fls-rl { position: absolute; left: 50%; width: 12px; margin-left: -6px; top: calc(50% + 12px); height: 48px;
-  background: repeating-linear-gradient(180deg, rgba(255,255,255,.22) 0 1px, transparent 1px 12px); }
-#flstick .fls-rl.u { top: auto; bottom: calc(50% + 12px); transform: scaleY(-1); }
-/* Tension line from the centre to the knob */
-#flstick .fls-ln { position: absolute; left: 50%; top: 50%; width: 2px; margin-left: -1px; height: 0; border-radius: 1px; background: var(--accent, #F4AE52); box-shadow: 0 0 8px var(--accent, #F4AE52); }
-#flstick .fls-k {
-  position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%;
-  background: radial-gradient(circle at 40% 32%, color-mix(in srgb, var(--accent, #F4AE52) 55%, #fff), var(--accent, #F4AE52) 58%, color-mix(in srgb, var(--accent, #F4AE52) 80%, #000));
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent, #F4AE52) 18%, transparent), 0 6px 24px color-mix(in srgb, var(--accent, #F4AE52) 55%, transparent), inset 0 -3px 0 rgba(0,0,0,.12);
-  transform: translate(-50%, -50%);
-}
-/* Readout beside the stick: the speed in big figures, and how fast it is changing */
-#flstick .fls-r { position: absolute; right: calc(100% + 18px); top: 50%; transform: translateY(-50%); text-align: right; white-space: nowrap; color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
-#flstick.lft .fls-r { right: auto; left: calc(100% + 18px); text-align: left; }
-#flstick .fls-r b { font: 600 46px/1 var(--ui); letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
-#flstick .fls-r small { font: 500 11px/1 var(--mono); letter-spacing: .14em; margin-left: 5px; color: rgba(255,255,255,.62); }
-#flstick .fls-c { display: inline-block; margin-top: 10px; padding: 7px 12px; border-radius: 999px; font: 500 11px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; text-shadow: none;
-  color: rgba(255,255,255,.7); background: rgba(20,20,22,.78); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12); }
-#flstick.up .fls-c, #flstick.dn .fls-c { color: var(--accent, #F4AE52); background: color-mix(in srgb, var(--accent, #F4AE52) 16%, rgba(20,20,22,.85)); }
-[data-skin="sepia"] #flstick .fls-r, [data-skin="day"] #flstick .fls-r { color: var(--ink); text-shadow: 0 1px 14px var(--bg); }
-[data-skin="sepia"] #flstick .fls-r small, [data-skin="day"] #flstick .fls-r small { color: var(--ink-3); }
-
 /* ---------- Finishing a book: stars, the end card, the finish sheet ---------- */
 /* Stars are one masked bar: the accent fills --r of 5 (halves included), the rest stays faint. */
 .stars { --s: 20px; display: inline-block; vertical-align: middle; flex: none; width: calc(var(--s) * 5); height: var(--s); font-style: normal;
@@ -1180,7 +1064,6 @@ html.standalone:is([data-skin="sepia"], [data-skin="day"]) #flhead b { color: #F
 .end-fin { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 22px; }
 .end-ok { display: inline-flex; align-items: center; gap: 7px; font: var(--fw-med) var(--fz-b)/1 var(--ui); color: var(--accent); }
 .end-ok svg { width: 16px; height: 16px; stroke-width: 2.2; }
-.flow .fl-future.endcard { visibility: hidden; }
 
 /* The finish sheet: the cover large with a glow in its own colours, then the rating, tags and thoughts */
 #sheet-finish .sbody { padding-bottom: calc(var(--safe-b) + var(--sp-8) + var(--kb, 0px)); }
