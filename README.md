@@ -62,6 +62,8 @@ Bold, italics, links and code work as usual. See `sample.md`, which also loads o
 
 Fonts are served with the app from `fonts/` (Newsreader, Literata, Geist, Geist Mono; SIL Open Font License, licence files alongside) and cached for offline use, with system fonts as fallbacks. A book without an uploaded cover gets a generated one (one of seven designs, picked from its title); an uploaded cover is shown exactly as uploaded.
 
+The app icon is a strip of paper folded into a staircase, with a worm as its last step. `icons/fold.svg` is the source for the PNGs beside it; `fold-maskable-512.png` is the same drawing pulled in for Android's round icons.
+
 ## Develop
 
 ```sh
