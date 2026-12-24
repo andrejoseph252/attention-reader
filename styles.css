@@ -163,8 +163,8 @@ html.standalone[data-skin="day"] .where::after { background: #8EA6FF; box-shadow
   /* Positioned from the top with --app-h, never bottom:0 (see the head script). */
   position: fixed; z-index: 20; left: 50%; top: calc(var(--app-h) - var(--bar-b));
   transform: translate(-50%, -100%);
-  display: flex; align-items: center; gap: 0; padding: 5px; width: min(calc(100vw - 32px), 400px);
-  border-radius: 25px; background: var(--glass);
+  display: flex; align-items: center; gap: 0; padding: 5px; width: min(calc(100vw - 32px), 310px);
+  border-radius: var(--r-full); background: var(--glass);
   -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7);
   box-shadow: inset 0 0 0 .5px var(--line2), inset 0 1px 0 rgba(255,255,255,.06), 0 18px 44px rgba(0,0,0,.32), 0 2px 8px rgba(0,0,0,.14);
   font-family: var(--ui);
@@ -175,10 +175,9 @@ html.standalone[data-skin="day"] .where::after { background: #8EA6FF; box-shadow
 body::after { content: ""; position: fixed; left: 0; right: 0; top: calc(var(--app-h) - var(--bar-b) - 112px); z-index: 19; height: calc(var(--bar-b) + 112px + 120px); pointer-events: none;
   background: linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--bg) 72%, transparent) 34px, color-mix(in srgb, var(--bg) 96%, transparent) 62px, var(--bg) 92px); transition: opacity .3s; }
 .chrome-hidden::after { opacity: 0; }
-/* Five equal buttons, each an icon over its name. */
-#pill button { flex: 1; min-width: 0; height: 52px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: var(--dim); transition: background-color var(--dur-1), color var(--dur-1); }
-#pill button svg { width: 22px; height: 22px; stroke-width: 1.6; }
-#pill button span { font: var(--fw-med) var(--fz-micro)/1 var(--ui); letter-spacing: -.005em; white-space: nowrap; }
+/* Five equal buttons, icons only. */
+#pill button { flex: 1; min-width: 0; height: 46px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--dim); transition: background-color var(--dur-1), color var(--dur-1); }
+#pill button svg { width: 23px; height: 23px; stroke-width: 1.6; }
 #pill button:active, #pill button.on { background: var(--raise); color: var(--ink); }
 #pill .aa { height: 22px; font: var(--fw-semi) 18px/22px var(--ui); letter-spacing: -.03em; }
 /* A line to go back to: the bookmark is filled in. */
@@ -591,7 +590,7 @@ textarea#pasteText:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
 
 /* Toast */
 #toast {
-  position: fixed; z-index: 40; left: 50%; top: calc(var(--app-h) - var(--bar-b) - 72px);
+  position: fixed; z-index: 40; left: 50%; top: calc(var(--app-h) - var(--bar-b) - 66px);
   transform: translate(-50%, calc(-100% + 16px)) scale(.97); opacity: 0; pointer-events: none;
   /* max-content: at left 50% it would otherwise shrink to half the screen and wrap short messages. */
   display: flex; align-items: center; gap: var(--sp-1); width: max-content; max-width: calc(100vw - 32px); min-height: 48px;

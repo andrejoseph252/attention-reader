@@ -32,7 +32,7 @@ Bold, italics, links and code work as usual. See `sample.md`, which also loads o
 
 ## Using it
 
-- **Bottom bar:** five labelled buttons: **Library**, **Contents** (with **Search this book** at the top), **Bookmark** (jumps back to where you stopped: your most recent line highlight; the icon is filled in when there is one), **Notes** (highlights and notes), **Settings** (how reading looks and behaves). Tapping the header (chapter, section and progress) also opens Contents.
+- **Bottom bar:** five icons, left to right: **Library**, **Contents** (with **Search this book** at the top), **Bookmark** (jumps back to where you stopped: your most recent line highlight; the icon is filled in when there is one), **Notes** (highlights and notes), **Settings** (how reading looks and behaves). Tapping the header (chapter, section and progress) also opens Contents.
 - **Library**: add several `.md` files at once, or paste Markdown. Books are kept on the device in IndexedDB and work offline. You can also drag files onto the page on a desktop or iPad.
 - **Settings:** a live preview, and sections you can jump between:
   - *Look:* skin (Ink: black for OLED; Dusk: dark blue-grey; Paper: warm light; Day: bright light), an accent colour per skin, font (Serif: Newsreader; Book: Literata; Sans: Geist; Mono: Geist Mono), size, line height, text contrast (to dim the text for reading in the dark). On the light skins the header sits on a dark band, so the iPhone's white status-bar text stays readable.
