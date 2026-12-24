@@ -32,7 +32,7 @@
   --bar-b: max(calc(var(--safe-b) - 10px), 12px);
   --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
   /* Full header height incl. the status-bar inset: measured by app.js, this is the fallback. */
-  --top-h: calc(var(--safe-t) + 62px);
+  --top-h: calc(var(--safe-t) + 52px);
   --cushion: 8px;
   /* Height of the app. In the home-screen app iOS reports a viewport ~59px short of the screen,
      so the head script sets this to the physical screen height (Canopy / OnTrack pattern). */
@@ -86,9 +86,9 @@ html.standalone {
   --safe-b: max(env(safe-area-inset-bottom, 0px), 20px);
   /* The floating bars sit low, just above the home indicator (iOS's own floating tab bars do the same). */
   --bar-b: max(calc(var(--safe-b) - 10px), 12px);
-  /* iOS 26 blurs a strip under the status bar that reaches ~20px below the safe area: keep the
-     header's text below it (Canopy uses 22px for the same reason). */
-  --cushion: 24px;
+  /* iOS 26 blurs a strip under the status bar that reaches ~20px below the safe area. The capsule's edge may
+     sit in it, its text must not: 6 + 4 + 8px of glass above the letters keeps them clear. */
+  --cushion: 8px;
 }
 
 /* Reading faces. Saved choices keep their names; each now has a shipped face first and the system's after it. */
@@ -115,48 +115,38 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 /* Micro label: tiny tracked mono capitals for metadata, indices and counts. */
 .kick, .micro { font: var(--fw-med) var(--fz-micro)/1.25 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
-/* ---------- Status-bar band ----------
-   Always covers the status bar / Dynamic Island, even while the header is hidden, so text never
-   scrolls up under the clock. With black-translucent the status bar text is always white, so the
-   light skins get a dark "ink cap" behind it. */
-#sbar { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); z-index: 25; background: var(--bg); pointer-events: none; transition: background-color .25s; }
-html.standalone:is([data-skin="sepia"], [data-skin="day"]) #sbar { background: linear-gradient(180deg, var(--cap), var(--cap)); }
-html.standalone:is([data-skin="sepia"], [data-skin="day"]) .chrome-hidden #sbar, html.standalone:is([data-skin="sepia"], [data-skin="day"]) body[data-sheet="aa"] #sbar { border-radius: 0 0 22px 22px; }
+/* ---------- Under the status bar ----------
+   The page runs to the very top of the screen and melts away under the clock (the same fade the bottom bar has);
+   there is no band. With black-translucent the status bar text is always white, so the light skins in the
+   home-screen app keep a slim dark "ink cap" behind it, and no more than that. */
+#sbar { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); z-index: 19; pointer-events: none; }
+#sbar::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 20px);
+  background: linear-gradient(180deg, var(--bg) 0, color-mix(in srgb, var(--bg) 90%, transparent) 45%, color-mix(in srgb, var(--bg) 55%, transparent) 72%, transparent 100%); }
+/* While the capsule shows, the fade reaches down behind it so the text never clashes with it. */
+#sbar::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--top-h) + 26px); transition: opacity .3s;
+  background: linear-gradient(180deg, var(--bg) 0, color-mix(in srgb, var(--bg) 88%, transparent) 55%, color-mix(in srgb, var(--bg) 60%, transparent) 78%, transparent 100%); }
+.chrome-hidden #sbar::before { opacity: 0; }
+html.standalone:is([data-skin="sepia"], [data-skin="day"]) #sbar::after { height: var(--safe-t); background: var(--cap); border-radius: 0 0 22px 22px; box-shadow: 0 6px 14px 4px color-mix(in srgb, var(--bg) 80%, transparent); }
 
-/* ---------- Top bar (auto-hiding) ---------- */
-#top {
-  position: fixed; inset: 0 0 auto 0; z-index: 20;
-  /* Text lines up with the reading column (same margin, same centred width on wide screens). */
-  padding: calc(var(--safe-t) + var(--cushion)) var(--colpad-r) 12px var(--colpad-l);
-  background: var(--bg); /* solid: text scrolling under it must not show through */
-  font-family: var(--ui);
-  transition: transform var(--dur-3) var(--ease), opacity var(--dur-2);
-}
-.chrome-hidden #top { transform: translateY(-105%); opacity: 0; pointer-events: none; }
-/* Hairline, the progress line along it, and a glowing dot at its tip. */
-#top::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: .5px; background: var(--line2); }
-#top::after { content: ""; position: absolute; left: 0; bottom: -.5px; height: 1.5px; width: calc(var(--p, 0) * 100%); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), var(--accent)); transition: width .2s linear; }
-/* The dot is placed against #top (.where is not positioned), so it sits on the tip of #top::after */
-.where::after { content: ""; position: absolute; bottom: -2.75px; left: calc(var(--p, 0) * 100% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--accent) 65%, transparent); transition: left .2s linear; pointer-events: none; }
-/* Light skins in the home-screen app: the header is the dark cap, its progress an inset track. */
-html.standalone:is([data-skin="sepia"], [data-skin="day"]) #top { background: var(--cap); border-radius: 0 0 26px 26px; padding-bottom: 19px; -webkit-backdrop-filter: none; backdrop-filter: none; --ink: #F6F1E8; --ink-3: rgba(246,241,232,.6); --dim: rgba(246,241,232,.75); }
-html.standalone:is([data-skin="sepia"], [data-skin="day"]) #top::before { left: var(--colpad-l); right: var(--colpad-r); bottom: 9px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.13); }
-html.standalone:is([data-skin="sepia"], [data-skin="day"]) #top::after { left: var(--colpad-l); bottom: 9px; height: 2px; border-radius: 2px; width: calc(var(--p, 0) * (100% - var(--colpad-l) - var(--colpad-r))); background: linear-gradient(90deg, rgba(233,129,74,.45), #E9814A); }
-html.standalone:is([data-skin="sepia"], [data-skin="day"]) .where::after { bottom: 7px; left: calc(var(--colpad-l) + var(--p, 0) * (100% - var(--colpad-l) - var(--colpad-r)) - 3px); background: #F09A61; box-shadow: 0 0 10px 2px rgba(240,140,80,.55); }
-html.standalone[data-skin="day"] #top::after { background: linear-gradient(90deg, rgba(110,140,255,.5), #7D97FF); }
-html.standalone[data-skin="day"] .where::after { background: #8EA6FF; box-shadow: 0 0 10px 2px rgba(120,150,255,.55); }
-/* The whole bar is one button: tapping it opens Contents. */
-.where { display: flex; align-items: flex-end; gap: 16px; width: 100%; min-height: var(--tap); padding: 0; text-align: left; border-radius: var(--r-s); color: var(--ink); }
-.where:active .wtxt, .where:active #hProg { opacity: .6; }
-.wtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-#hChap { font: var(--fw-med) var(--fz-micro)/13px var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hsec { display: flex; align-items: center; gap: 3px; min-width: 0; }
-#hSec { font: var(--fw-semi) var(--fz-xl)/19px var(--ui); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 19px; }
-.hsec svg { width: 16px; height: 16px; flex: none; color: var(--ink-3); stroke-width: 1.8; margin-top: 2px; }
-#hProg { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 7px; text-align: right; font-variant-numeric: tabular-nums; }
-#hProg small { font: var(--fw-med) var(--fz-micro)/13px var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
-#hProg b { font: var(--fw-semi) var(--fz-xl)/19px var(--ui); letter-spacing: -.02em; color: var(--ink); }
-#hProg b i { font-style: normal; font-size: var(--fz-s); font-weight: var(--fw-med); color: var(--ink-3); margin-left: 1px; }
+/* ---------- Top capsule (auto-hiding): where you are, and how far ----------
+   One line of floating glass, the twin of the bottom bar. Tapping it opens Contents. */
+#top { position: fixed; inset: 0 0 auto 0; z-index: 20; display: flex; justify-content: center; pointer-events: none;
+  padding: calc(var(--safe-t) + var(--cushion)) calc(var(--safe-r) + 24px) 0 calc(var(--safe-l) + 24px);
+  font-family: var(--ui); transition: transform var(--dur-3) var(--ease), opacity var(--dur-2); }
+.chrome-hidden #top { transform: translateY(-24px); opacity: 0; }
+.chrome-hidden .where { pointer-events: none; }
+/* 36px of glass inside a 44px touch area */
+.where { position: relative; display: flex; align-items: center; gap: 9px; min-width: 0; max-width: 330px; height: var(--tap); padding: 0 15px 0 11px; color: var(--ink); pointer-events: auto; }
+.where::before { content: ""; position: absolute; inset: 4px 0; z-index: -1; border-radius: var(--r-full); background: var(--glass);
+  -webkit-backdrop-filter: blur(26px) saturate(1.7); backdrop-filter: blur(26px) saturate(1.7);
+  box-shadow: inset 0 0 0 .5px var(--line2), inset 0 1px 0 rgba(255,255,255,.06), 0 10px 28px rgba(0,0,0,.26), 0 1px 4px rgba(0,0,0,.12); }
+.where:active { opacity: .7; }
+/* Progress as a small ring (--p, set by app.js). */
+.pring { flex: none; width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p, 0) * 360deg), var(--line2) 0);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 5.4px, #000 5.9px); mask: radial-gradient(circle at 50% 50%, transparent 5.4px, #000 5.9px); }
+#hSec { min-width: 0; font: var(--fw-med) var(--fz-b)/1.4 var(--ui); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hProg { flex: none; font: var(--fw-med) var(--fz-b)/1.4 var(--ui); letter-spacing: -.01em; color: var(--dim); font-variant-numeric: tabular-nums; }
+#hProg:empty { display: none; }
 
 /* ---------- Bottom thumb pill (auto-hiding) ---------- */
 #pill {
@@ -439,7 +429,8 @@ blockquote.rail-pulse { animation: rail 1.8s var(--ease); }
 #sheet-aa { height: calc(var(--app-h) * .7); max-height: none; }
 /* The page itself stays visible and true to colour behind this sheet: it is part of the preview. */
 body[data-sheet="aa"] #scrim { background: transparent; }
-body[data-sheet="aa"] #top { transform: translateY(-105%); opacity: 0; pointer-events: none; }
+body[data-sheet="aa"] #top { transform: translateY(-24px); opacity: 0; }
+body[data-sheet="aa"] #sbar::before { opacity: 0; }
 #sheet-aa .sh-title { padding-bottom: var(--sp-3); }
 .preview { position: relative; height: clamp(96px, calc(var(--fs) * var(--lh) * 3 + 26px), 132px); overflow: hidden; margin: 0 0 var(--sp-1); padding: 12px 16px 0; border-radius: 20px;
   background: var(--bg); box-shadow: inset 0 0 0 .5px var(--line2); font: var(--fs)/var(--lh) var(--font); font-optical-sizing: auto; pointer-events: none; }
@@ -619,7 +610,7 @@ body.dragging #dropzone { display: grid; }
 #q:focus-visible, .rename input:focus-visible, textarea:focus-visible, .tin:focus-visible, .mdrow input:focus-visible { outline: none; }
 .where:focus-visible { outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
-  #top, #pill, .sheet, #toast, .sw, .sw::after, #top::after, .where::after { transition: none; }
+  #top, #pill, .sheet, #toast, .sw, .sw::after, #sbar::before { transition: none; }
   #toast { transform: translate(-50%, -100%); }
   .cl.pulse, blockquote.rail-pulse { animation-duration: .01s; }
 }

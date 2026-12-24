@@ -367,7 +367,7 @@
     state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = []; paintStop();
     hideBar();
     $('book').innerHTML = '<div class="empty"><div class="ei" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 4.5v15M8.5 4.5v15M4.5 4.5h4M4.5 19.5h4"/><path d="M12.4 5.6l3-.8 3.9 14.5-3 .8z"/></svg></div><b>Your shelf is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
-    $('hChap').textContent = 'Codeshape'; $('hSec').textContent = 'No book open'; $('hProg').textContent = ''; $('top').style.setProperty('--p', 0); lastP = '';
+    $('hSec').textContent = 'No book open'; $('hProg').textContent = ''; $('top').style.setProperty('--p', 0); lastP = '';
     $('emptyAdd').onclick = () => $('file').click();
     $('emptySample').onclick = () => addSample().then(openBook);
   }
@@ -540,14 +540,12 @@
       const h = state.headings[k];
       if (+h.dataset.ch !== ci) break;
       if (h.tagName === 'H3' && !sec) { sec = h.textContent; continue; }
-      if (h.tagName === 'H2') { sec = sec ? h.textContent + ' › ' + sec : h.textContent; break; }
+      if (h.tagName === 'H2') { sec = sec || h.textContent; break; }
     }
     const key = ci + '|' + sec;
     if (key !== lastHead) {
       lastHead = key;
-      // Line 1 gives the wider context, line 2 the most specific place; never the same text twice.
-      const multi = state.book.chapters.length > 1;
-      $('hChap').textContent = sec ? (multi ? `${ci + 1} · ${ch.title}` : state.book.title) : (multi ? `Chapter ${ci + 1} of ${state.book.chapters.length}` : state.book.title);
+      // The most specific place only; the chapter, time left and the rest are one tap away, in Contents.
       $('hSec').textContent = sec || ch.title;
     }
     const r = chEl.getBoundingClientRect();
@@ -556,12 +554,11 @@
     // Progress through the chapter, or through the whole book (by words).
     const whole = S.prog === 'book' && state.totalWords > 0;
     const p = whole ? Math.min(1, (state.wordsBefore[ci] + ch.words * pc) / state.totalWords) : pc;
-    const leftWords = whole ? state.totalWords * (1 - p) : ch.words * (1 - pc);
     // Runs on every scroll frame: touch the DOM only when something visible changed.
     const pv = p.toFixed(3);
     if (pv !== lastP) { lastP = pv; $('top').style.setProperty('--p', pv); }
-    const prog = p >= 0.995 ? `<small>${whole ? 'Book' : 'Chapter'}</small><b>Done</b>` : `<small>~${fmtMin(leftWords / wpm())} left</small><b>${Math.round(p * 100)}<i>%</i></b>`;
-    if (prog !== lastProg) { lastProg = prog; $('hProg').innerHTML = prog; }
+    const prog = p >= 0.995 ? 'Done' : Math.round(p * 100) + '%';
+    if (prog !== lastProg) { lastProg = prog; $('hProg').textContent = prog; }
   }
 
   // At the very top, remember "top" rather than the first clause (which may sit below the book title).
