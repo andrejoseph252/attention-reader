@@ -1806,6 +1806,7 @@
       }).join('') + `<li class="addrow" id="tileAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a book</li>`;
       $('libSample').hidden = all.some((b) => b.id === 'sample');
       $('libNote').textContent = idb ? 'Books and covers are stored on this device and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';
+      bkNote();
       if (backFrom) shelfBack();
     });
   }
@@ -2237,6 +2238,65 @@
     } catch {}
     location.replace(location.pathname + '?fresh=' + Date.now());
   };
+  /* ---- Backup and restore (js/backup.js): one file with everything ---- */
+  const bkNote = () => {
+    const t = kv.get('cs:backup', 0), days = t ? Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000) : 0;
+    $('bkNote').textContent = !t ? 'Never backed up' : 'Last: ' + (days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
+  };
+  const csValues = () => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (CS.backup.okKey(k)) o[k] = localStorage.getItem(k); } return o; };
+  const backedUp = (msg) => { kv.set('cs:backup', Date.now()); bkNote(); toast(msg); };
+  // On the phone: the share sheet (Save to Files, AirDrop, Mail). Elsewhere: a download.
+  function handOver(file) {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      return navigator.share({ files: [file] }).then(() => backedUp('Backup saved')).catch((err) => {
+        if (err && err.name === 'AbortError') return;
+        // The phone wants a fresh tap once the file is ready.
+        if (err && err.name === 'NotAllowedError') { toast('Backup ready', 'Save it', () => handOver(file), 20000); return; }
+        saveFile(file);
+      });
+    }
+    saveFile(file); return Promise.resolve();
+  }
+  function saveFile(file) {
+    const url = URL.createObjectURL(file), a = document.createElement('a');
+    a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+    backedUp('Saved ' + file.name);
+  }
+  $('btnBackup').onclick = () => {
+    if (state.rec) savePosNow();
+    flushTime();
+    CS.books.raw().then((records) => {
+      const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((v) => String(v).padStart(2, '0')).join('-');
+      return handOver(new File([CS.backup.pack(records, csValues(), now.getTime())], `Codeshape backup ${day}.json`, { type: 'application/json' }));
+    }).catch((err) => toast('Could not back up: ' + err.message));
+  };
+  $('btnRestore').onclick = () => $('bkFile').click();
+  $('bkFile').addEventListener('change', (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    Promise.all([f.text(), CS.books.raw()]).then(([t, have]) => {
+      const d = CS.backup.read(t), n = d.count, ids = new Set(d.records.map((r) => r.id));
+      const both = have.filter((b) => b.kind !== 'col' && b.id !== 'sample' && ids.has(b.id)).length;
+      const what = [plural(n.books, 'book'), n.cols ? plural(n.cols, 'collection') : '', n.notes ? (n.notes === 1 ? '1 highlight' : `${n.notes} highlights and notes`) : ''].filter(Boolean).join(', ');
+      choose(`Backup${d.at ? ' from ' + fmtDate(d.at) : ''}`, [[I_COL, 'Restore this backup', () => { closeBookMenu(); restore(d); }]]);
+      $('bookMenu').querySelector('.ch').insertAdjacentHTML('afterend', `<p class="bk-what">${esc(what)}. ${both ? `<b>${both === 1 ? '1 book here is' : both + ' books here are'} also in it and will go back to how ${both === 1 ? 'it was' : 'they were'} then</b>, notes included. ` : ''}Anything else on this device stays.${n.lost ? ` ${plural(n.lost, 'damaged item')} will be left out.` : ''}</p>`);
+    }).catch((err) => toast(err.message, '', null, 4500));
+  });
+  function restore(d) {
+    // Let go of the open book first, so closing the page doesn't write its old place over the restored one.
+    clearTimeout(saveT); state.rec = null; acc = null;
+    const keys = CS.backup.stale(d, Object.keys(csValues())), before = {};
+    for (const k of new Set([...keys, ...Object.keys(d.kv)])) before[k] = localStorage.getItem(k);
+    const put = (k, v) => (v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v));
+    const undo = () => { for (const k of Object.keys(before)) localStorage.removeItem(k); for (const k of Object.keys(before)) put(k, before[k]); };
+    new Promise((ok) => { keys.forEach((k) => put(k, null)); for (const k of Object.keys(d.kv)) put(k, d.kv[k]); ok(); })
+      .then(() => CS.books.putAll(d.records))
+      .then(() => { try { sessionStorage.setItem('cs:restored', '1'); } catch {} location.reload(); }, (err) => {
+        undo(); toast('Could not restore, nothing was changed: ' + (err && err.message || 'no space left'), '', null, 6000);
+        CS.books.all().then((all) => openBook(all.find((b) => b.id === kv.get('cs:last', null)) || all[0]));
+      });
+  }
+  try { if (sessionStorage.getItem('cs:restored')) { sessionStorage.removeItem('cs:restored'); setTimeout(() => toast('Everything in the backup is back', '', null, 4000), 500); } } catch {}
   const pickFiles = (col) => { $('file').dataset.col = col || ''; $('file').click(); };
   $('btnAdd').onclick = () => pickFiles(libCol);
   $('file').addEventListener('change', (e) => { const fs = Array.from(e.target.files || []), col = e.target.dataset.col; e.target.value = ''; e.target.dataset.col = ''; addFiles(fs, col); });

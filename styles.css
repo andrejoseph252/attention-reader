@@ -754,6 +754,10 @@ body.dragging #dropzone { display: grid; }
 .libactions button { color: var(--accent); font-size: var(--fz-l); font-weight: var(--fw-med); min-height: var(--tap); }
 [data-skin="sepia"] .libactions button, [data-skin="day"] .libactions button { color: var(--accent); }
 .libfoot .note { margin: 0 0 var(--sp-2); }
+.bkup { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-5); }
+.bk-t { flex: 1; min-width: 0; }
+.bk-t b { display: block; font-weight: var(--fw-semi); }
+.bkup .note { display: block; margin: 2px 0 0; }
 #buildInfo { font: var(--fw-med) var(--fz-micro)/1.3 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
 #pasteBox { margin-bottom: 18px; }
 
@@ -1191,3 +1195,5 @@ body.dragging #dropzone { display: grid; }
 .bookmenu .tchip.on { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
 .topics .bm-s { margin: -8px 0 0; }
 .topics label { margin-top: 14px; }
+.bk-what { margin: 0 12px 12px; color: var(--dim); font-size: var(--fz-b); line-height: 1.45; }
+.bk-what b { color: var(--ink); font-weight: var(--fw-semi); }

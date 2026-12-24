@@ -36,6 +36,7 @@
   const fallback = {
     all: () => Promise.resolve(lsAll()),
     get: (id) => Promise.resolve(lsAll().find((b) => b.id === id)),
+    putAll: (list) => { const ids = new Set(list.map((b) => b.id)); try { localStorage.setItem(LS, JSON.stringify(lsAll().filter((x) => !ids.has(x.id)).concat(list))); return Promise.resolve(); } catch (e) { return Promise.reject(e); } },
     put: (b) => { const a = lsAll().filter((x) => x.id !== b.id); a.push(b); kv.set(LS, a); return Promise.resolve(); },
     del: (id) => { kv.set(LS, lsAll().filter((x) => x.id !== id)); return Promise.resolve(); },
   };
@@ -44,6 +45,7 @@
     all: () => run('readonly', (s) => s.getAll()),
     get: (id) => run('readonly', (s) => s.get(id)),
     put: (b) => run('readwrite', (s) => s.put(b)),
+    putAll: (list) => run('readwrite', (s) => { list.forEach((b) => s.put(b)); }), // one transaction: all of them, or none
     del: (id) => run('readwrite', (s) => s.delete(id)),
   };
 
@@ -63,6 +65,9 @@
     get: (id) => pick().then((b) => b.api.get(id)),
     put: (x) => pick().then((b) => b.api.put(x)),
     del: (id) => pick().then((b) => b.api.del(id)),
+    // Every record, collections included (for the backup).
+    raw: () => pick().then((b) => b.api.all()),
+    putAll: (list) => pick().then((b) => b.api.putAll(list)),
     usingIndexedDB: () => pick().then((b) => b.persistent),
   };
   CS.hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return 'b' + (h >>> 0).toString(36) + s.length.toString(36); };
