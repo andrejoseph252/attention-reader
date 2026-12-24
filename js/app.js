@@ -1411,7 +1411,7 @@
   const RECIPES = ['amber', 'orb', 'rings', 'lilac', 'moss', 'cloud', 'mono'];
   function recipeOf(title) { let h = 2166136261; for (const c of String(title || '')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return RECIPES[h % RECIPES.length]; }
   function coverHTML(b, cls) {
-    if (b.cover) return `<div class="cover img ${cls || ''}"><img src="${b.cover}" alt="" draggable="false"></div>`;
+    if (b.cover) return `<div class="cover img ${cls || ''}"><img src="${b.cover}" alt="" decoding="sync" draggable="false"></div>`;
     const t = String(b.title || 'Untitled'), longest = Math.max(...t.split(/\s+/).map((w) => w.length));
     const size = t.length > 34 || longest > 11 ? ' xs' : t.length > 16 || longest > 8 ? ' s' : '';
     const n = b.chapters || 0;
@@ -1809,6 +1809,7 @@
       }).join('') + `<li class="addrow" id="tileAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a book</li>`;
       $('libSample').hidden = all.some((b) => b.id === 'sample');
       $('libNote').textContent = idb ? 'Books and covers are stored on this device and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';
+      if (backFrom) shelfBack();
     });
   }
   const MORE = '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>';
@@ -1818,7 +1819,7 @@
     const more = e.target.closest('[data-more]');
     if (more) { e.stopPropagation(); (/^col:/.test(more.dataset.more) ? openColMenu : openBookMenu)(more.dataset.more); return; }
     if (e.target.closest('#tileAdd')) { pickFiles(null); return; }
-    const ct = e.target.closest('[data-col]'); if (ct) { showCol(ct.dataset.col); return; }
+    const ct = e.target.closest('[data-col]'); if (ct) { showCol(ct.dataset.col, ct.querySelector('.cover')); return; }
     const op = e.target.closest('[data-open]');
     if (op && !e.target.closest('.bookmenu')) openFromLib(op.dataset.open);
   });
@@ -1848,25 +1849,74 @@
       `</div><button class="more" data-more="${c.id}" aria-label="Options for ${esc(c.title)}">${MORE}</button></li>`;
   }
   // Switch the sheet between the shelf and one collection.
+  const libBody = $('sheet-lib').querySelector('.sbody');
   function paintColMode() {
-    const c = colOf(libCol);
-    $('sheet-lib').classList.toggle('in-col', !!c);
-    $('colView').hidden = !c; $('colBack').hidden = !c; $('libKick').hidden = !!c;
-    $('libTitle').textContent = c ? c.title : 'Your shelf';
+    const c = colOf(libCol), sh = $('sheet-lib');
+    sh.classList.toggle('in-col', !!c);
+    if (!c) sh.classList.remove('scrolled', 'searching');
+    $('colView').hidden = !c; $('colBack').hidden = !c; $('colMore').hidden = !c; $('libKick').hidden = !!c; $('libSub').hidden = !!c;
+    $('libTitle').textContent = c ? c.title : 'Your shelf'; // in a collection: the small title once the large one has scrolled away
     $('btnAdd').setAttribute('aria-label', c ? 'Add articles' : 'Add books');
   }
-  const libBody = $('sheet-lib').querySelector('.sbody');
-  function showCol(id) {
-    if (!libCol) shelfTop = libBody.scrollTop;
-    libCol = id; colTopic = null; colQuery = ''; $('colQ').value = '';
-    buildLib(); libBody.scrollTop = 0;
+  // One cover moving between its place on the shelf and the large one in the collection: `el` starts where `from` was.
+  const EASE_OUT = 'cubic-bezier(.22,.9,.28,1)';
+  function flyCover(el, from) {
+    if (!el || !from || !el.animate || reduceMotion()) return;
+    const to = el.getBoundingClientRect(); if (!to.width || !from.width) return;
+    el.animate([{ transformOrigin: '0 0', transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 480, easing: EASE_OUT });
   }
-  function leaveCol() { libCol = null; buildLib(); setTimeout(() => { libBody.scrollTop = shelfTop; }, 60); }
+  // cover: the tapped tile's, which grows into the collection's large cover.
+  function showCol(id, cover) {
+    if (!libCol) shelfTop = libBody.scrollTop;
+    libCol = id; colTopic = null; colQuery = ''; $('colQ').value = ''; colHero = '';
+    if (!cover) { buildLib(); libBody.scrollTop = 0; return; }
+    const from = cover.getBoundingClientRect();
+    paintColMode(); libBody.scrollTop = 0; buildCol();
+    const v = $('colView'); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter');
+    setTimeout(() => v.classList.remove('enter'), 1000);
+    flyCover($('colHero').querySelector('.cover'), from);
+  }
+  let backFrom = null; // leaving a collection: where its large cover was, until the shelf is painted
+  function leaveCol() {
+    const c = $('colHero').querySelector('.cover'), r = c && c.getBoundingClientRect();
+    backFrom = { id: libCol, rect: r && r.bottom > libBody.getBoundingClientRect().top ? r : null };
+    libCol = null; buildLib();
+  }
+  function shelfBack() {
+    const { id, rect } = backFrom; backFrom = null;
+    libBody.scrollTop = shelfTop;
+    if (reduceMotion() || !libBody.animate) return;
+    const tile = $('libList').querySelector(`[data-col="${id}"]`);
+    for (const el of [$('libHero'), $('libAllH'), ...$('libList').children]) if (el !== tile) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+    if (!tile) return;
+    tile.style.zIndex = 3; setTimeout(() => { tile.style.zIndex = ''; }, 500);
+    flyCover(tile.querySelector('.cover'), rect);
+  }
   $('colBack').onclick = leaveCol;
-  function buildCol() {
-    const arts = artsOf(libCol), read = arts.filter(isRead).length;
+  libBody.addEventListener('scroll', () => {
+    if (!libCol) return;
+    const t = $('colHero').querySelector('.ch-t');
+    $('sheet-lib').classList.toggle('scrolled', !!t && t.getBoundingClientRect().bottom < libBody.getBoundingClientRect().top + 4);
+  }, { passive: true });
+  // The large head: the cover on two loose sheets, the name, the figures, and one button to read on.
+  let colHero = '';
+  function buildColHero(arts) {
+    const c = colOf(libCol), read = arts.filter(isRead).length;
     const hours = Math.round(arts.reduce((n, b) => n + (b.words || 0), 0) / wpm() / 6) / 10;
-    $('libSub').textContent = arts.length ? `${plural(arts.length, 'article')} · ${read} read · ${hours || '<0.1'} h` : 'Nothing here yet';
+    // Read on: the unread article opened last; if none has been opened, the first by name.
+    const left = arts.filter((b) => !isRead(b)), going = left.find((b) => kv.get('cs:opened:' + b.id, 0) > 0);
+    const next = going || left.slice().sort((a, b) => byName(a.title, b.title))[0];
+    const h = `<div class="ch-c"><i></i><i></i>${colCover(c, arts)}</div><h2 class="ch-t">${esc(c.title)}</h2>` +
+      `<div class="libsub" id="colSub">${arts.length ? `${plural(arts.length, 'article')} · ${read} read · ${hours || '<0.1'} h` : 'Nothing here yet'}</div>` +
+      (read ? `<div class="bar ch-p"><i style="width:${(read / arts.length * 100).toFixed(1)}%"></i></div>` : '') +
+      (next ? `<button class="btn primary ch-go" data-open="${next.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.5 6.5L18 12l-5.5 5.5"/></svg><span>${going ? 'Continue ·' : 'Start with'} ${esc(next.title)}</span></button>` : '');
+    if (h === colHero) return; // nothing changed: keep the picture from blinking
+    colHero = h; $('colHero').innerHTML = h;
+    paintGlow($('sheet-lib'), $('colHero').querySelector('.cover'));
+  }
+  function buildCol() {
+    const arts = artsOf(libCol);
+    buildColHero(arts);
     const names = [...new Set(arts.flatMap(topicsIn))].sort(byName);
     if (colTopic && !names.includes(colTopic)) colTopic = null;
     $('colChips').hidden = !names.length;
@@ -1875,6 +1925,9 @@
     $('colSortT').textContent = colSort === 'az' ? 'A–Z' : 'Recent';
     buildColList(arts);
   }
+  // An article's progress as a small dial: empty, part-filled, or a tick.
+  const dial = (p) => (p >= 1 ? `<span class="dial ok" aria-hidden="true">${CHECK}</span>`
+    : `<span class="dial" aria-hidden="true"><svg viewBox="0 0 36 36"><circle class="tr" cx="18" cy="18" r="16"/>${p > 0 ? `<circle class="pg" cx="18" cy="18" r="16" stroke-dasharray="${(Math.max(p, 0.03) * 100.5).toFixed(1)} 101"/>` : ''}</svg></span>`);
   function buildColList(arts) {
     arts = arts || artsOf(libCol);
     const q = norm(colQuery.trim().toLowerCase());
@@ -1883,13 +1936,15 @@
     list = colSort === 'az' ? list.slice().sort((a, b) => byName(a.title, b.title)) : [...list.filter((b) => !isRead(b)), ...list.filter(isRead)];
     $('colList').innerHTML = list.length ? list.map((b) => {
       const rv = reviewOf(b.id), done = !!rv.finishedAt, p = done ? 1 : progressOf(b), on = state.rec && state.rec.id === b.id;
-      return `<li class="art${on ? ' cur' : ''}${isRead(b) ? ' read' : ''}" data-open="${b.id}"><div class="art-i"><div class="art-t">${esc(b.title)}</div>` +
-        `<div class="tile-m"><span class="st">${done ? CHECK + 'Finished' : esc(progressLine(b, p))}</span>${topicsIn(b).length ? `<span>${topicsIn(b).map(esc).join(' · ')}</span>` : ''}${done && rv.rating ? starsHTML(rv.rating, 'sm') : ''}</div>` +
-        (!done && p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : '') +
+      return `<li class="art${on ? ' cur' : ''}${isRead(b) ? ' read' : ''}" data-open="${b.id}">${dial(isRead(b) ? 1 : p)}<div class="art-i"><div class="art-t">${esc(b.title)}</div>` +
+        `<div class="tile-m"><span class="st">${done ? 'Finished' : esc(progressLine(b, p))}</span>${topicsIn(b).length ? `<span>${topicsIn(b).map(esc).join(' · ')}</span>` : ''}${done && rv.rating ? starsHTML(rv.rating, 'sm') : ''}</div>` +
         `</div><button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></li>`;
     }).join('') : `<li class="none">${arts.length ? 'No titles match.' : 'Tap Add to put articles in this collection.'}</li>`;
   }
   $('colQ').addEventListener('input', () => { colQuery = $('colQ').value; buildColList(); });
+  // While searching, the large head makes way, so the field sits at the top, clear of the keyboard.
+  $('colQ').addEventListener('focus', () => { $('sheet-lib').classList.add('searching'); libBody.scrollTop = 0; resetPage(); });
+  $('colQ').addEventListener('blur', () => setTimeout(() => { if (!colQuery.trim() && document.activeElement !== $('colQ')) $('sheet-lib').classList.remove('searching'); }, 120));
   $('colSort').onclick = () => { colSort = colSort === 'az' ? 'recent' : 'az'; kv.set('cs:colsort', colSort); buildCol(); };
   $('colChips').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { colTopic = b.dataset.t || null; buildCol(); } });
   $('colMore').onclick = () => openColMenu(libCol);
@@ -2695,7 +2750,7 @@
       const v = html.style.getPropertyValue('--app-h'), appH = /px$/.test(v) ? parseFloat(v) : innerHeight;
       const k = innerHeight - vv.height > 80 ? Math.max(0, Math.round(appH - vv.offsetTop - vv.height)) : 0;
       html.style.setProperty('--kb', k + 'px');
-      dockNote(); if (noteCtx) resetPage();
+      dockNote(); if (noteCtx || document.activeElement === $('colQ')) resetPage();
       if (openId === 'finish') { resetPage(); finEnsure(); }
       if (k && openId === 'toc') tocRowToTop();
     };

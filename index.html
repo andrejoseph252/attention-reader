@@ -129,7 +129,8 @@
   <div class="shead"><div class="grab"><span></span></div>
     <div class="libhead">
       <div class="libhl"><button class="colback" id="colBack" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>Library</button><div class="kick" id="libKick">Library</div><h2 id="libTitle">Your shelf</h2><div class="libsub" id="libSub"></div></div>
-      <button class="addbtn" id="btnAdd" aria-label="Add books"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+      <button class="colmore" id="colMore" aria-label="Collection options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></button>
+      <button class="addbtn" id="btnAdd" aria-label="Add books"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add</span></button>
     </div>
   </div>
   <div class="sbody">
@@ -138,11 +139,11 @@
       <div class="row"><button class="btn primary" id="btnPasteAdd">Add to library</button><button class="btn" id="btnPasteCancel">Cancel</button></div>
     </div>
     <div id="colView" hidden>
+      <div class="colhero" id="colHero"></div>
       <div class="annsearch"><label class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.5 15.5l4.5 4.5"/></svg><input id="colQ" type="search" placeholder="Search titles" aria-label="Search titles in this collection" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
         <button class="sort" id="colSort" aria-label="Sort order"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15M3.8 16.5L7 19.5l3.2-3M17 19.5v-15M13.8 7.5L17 4.5l3.2 3"/></svg><span id="colSortT">Recent</span></button></div>
       <div class="chips" id="colChips" role="group" aria-label="Topics"></div>
       <ul class="arts" id="colList"></ul>
-      <button class="colopt" id="colMore">Collection options</button>
     </div>
     <div id="libHero"></div>
     <div id="libNext"></div>
