@@ -698,12 +698,11 @@ body.dragging #dropzone { display: grid; }
 
 /* Continue reading: an inverse card whose cover colour bleeds into it (dark in every skin). */
 .hero { position: relative; display: flex; gap: 18px; align-items: stretch; padding: 18px; margin: 0 0 var(--sp-2); border-radius: var(--r-xl); cursor: pointer; overflow: hidden; isolation: isolate;
-  background: #100D0A; color: #F4EFE6; box-shadow: 0 20px 44px -18px rgba(0,0,0,.55), inset 0 0 0 .5px rgba(255,255,255,.08); }
+  /* a glow in the cover's own two colours (js paintGlow), fading out before the far edge */
+  background: radial-gradient(95% 130% at 4% 12%, rgba(var(--g1, 0,0,0), .62), rgba(var(--g1, 0,0,0), .3) 42%, rgba(var(--g1, 0,0,0), .09) 72%, rgba(var(--g1, 0,0,0), 0) 100%),
+    radial-gradient(90% 120% at 22% 112%, rgba(var(--g2, 0,0,0), .5), rgba(var(--g2, 0,0,0), .22) 45%, rgba(var(--g2, 0,0,0), 0) 92%), #100D0A;
+  color: #F4EFE6; box-shadow: 0 20px 44px -18px rgba(0,0,0,.55), inset 0 0 0 .5px rgba(255,255,255,.08); }
 .hero:active { opacity: .9; }
-.hero-bg { position: absolute; inset: -20% 40% -20% -25%; z-index: -1; filter: blur(42px) saturate(1.4); opacity: .55; pointer-events: none; }
-.hero-bg .cover { position: absolute; inset: 0; width: 100%; aspect-ratio: auto; height: 100%; border-radius: 0; box-shadow: none; }
-.hero-bg .cover::after, .hero-bg .g { display: none; }
-.hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(16,13,10,.05), rgba(16,13,10,.8) 55%); }
 .cover.lg { width: 136px; flex: none; box-shadow: 0 2px 3px rgba(0,0,0,.3), 0 16px 30px -8px rgba(0,0,0,.6); }
 .hero-i { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 2px 34px 0 0; }
 .hero-k { font: var(--fw-med) var(--fz-micro)/1.3 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: rgba(246,241,232,.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1190,11 +1189,9 @@ html.standalone:is([data-skin="sepia"], [data-skin="day"]) #flhead b { color: #F
 #sheet-finish .sh-title .kick { margin: 0; }
 .fin { text-align: center; }
 .fin-hero { position: relative; display: grid; place-items: center; margin: 0 calc(-1 * var(--gutter)); padding: 6px 0 44px; overflow: hidden; isolation: isolate; }
-.fin-glow { position: absolute; inset: -25% -15% -5%; z-index: -1; opacity: .6; pointer-events: none; filter: blur(46px) saturate(1.5);
-  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent); mask-image: radial-gradient(closest-side, #000 30%, transparent); }
-.fin-glow .cover { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
-.fin-glow .cover::after, .fin-glow .g { display: none; }
-[data-skin="sepia"] .fin-glow, [data-skin="day"] .fin-glow { opacity: .42; }
+.fin-glow { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(62% 52% at 50% 36%, rgba(var(--g1, 0,0,0), .6), rgba(var(--g1, 0,0,0), .24) 50%, rgba(var(--g1, 0,0,0), 0) 100%), radial-gradient(56% 42% at 50% 58%, rgba(var(--g2, 0,0,0), .45), rgba(var(--g2, 0,0,0), .16) 55%, rgba(var(--g2, 0,0,0), 0) 100%); }
+[data-skin="sepia"] .fin-glow, [data-skin="day"] .fin-glow { opacity: .6; }
 .cover.xl { width: min(54vw, 220px); box-shadow: 0 2px 3px rgba(0,0,0,.3), 0 30px 50px -14px rgba(0,0,0,.6); }
 .fin-cover { transform-origin: 50% 80%; }
 .fin .fin-t { font: var(--fw-semi) 27px/1.12 var(--ui); letter-spacing: -.04em; margin: 0 auto; max-width: 20em; overflow-wrap: anywhere; }

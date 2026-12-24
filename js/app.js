@@ -1437,6 +1437,36 @@
       `<div class="gk">${esc(b.author || 'Codeshape')}</div><div class="gt g-title${size}">${esc(t)}</div>` +
       `<div class="gf"><span>${esc(b.part || (n ? `${n} ch.` : ''))}</span><span>${b.words ? Math.max(1, Math.round(b.words / 1000)) + 'k' : ''}</span></div></div></div>`;
   }
+  // The glow behind a large cover: two colours taken from it, drawn as plain gradients (--g1, --g2 on `el`). Not a
+  // blurred copy of the cover: iPhones clip a live blur to hard edges, and pale covers turned it grey.
+  const GLOWS = { amber: ['255,140,50', '170,50,10'], orb: ['60,95,240', '95,135,255'], rings: ['226,72,28', '190,120,60'], lilac: ['140,110,250', '85,55,200'], moss: ['70,190,120', '25,95,65'], cloud: ['110,135,185', '70,95,150'], mono: ['200,145,75', '105,90,70'] };
+  const glowCache = new Map();
+  function imgGlow(img) {
+    const w = 16, h = 24, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    // Upper and lower half: the average, counting vivid pixels far more than grey, black or white ones; then brought
+    // to a middle brightness so a dark cover still glows and a white one doesn't glare.
+    const half = (y0, y1) => {
+      let r = 0, gr = 0, b = 0, n = 0;
+      for (let i = y0 * w * 4; i < y1 * w * 4; i += 4) {
+        const hi = Math.max(d[i], d[i + 1], d[i + 2]), k = 0.02 + ((hi - Math.min(d[i], d[i + 1], d[i + 2])) / 255) ** 1.5;
+        r += d[i] * k; gr += d[i + 1] * k; b += d[i + 2] * k; n += k;
+      }
+      const m = [r / n, gr / n, b / n], top = Math.max(...m, 1), f = Math.min(6, Math.max(150, Math.min(215, top)) / top);
+      return m.map((v) => Math.round(v * f)).join(',');
+    };
+    return [half(0, h / 2), half(h / 2, h)];
+  }
+  function paintGlow(el, cover) {
+    if (!el || !cover) return;
+    const set = (c) => { el.style.setProperty('--g1', c[0]); el.style.setProperty('--g2', c[1]); };
+    const img = cover.querySelector('img');
+    if (!img) { set(GLOWS[RECIPES.find((r) => cover.classList.contains('cv-' + r))] || GLOWS.mono); return; }
+    if (glowCache.has(img.src)) { set(glowCache.get(img.src)); return; }
+    const go = () => { try { const c = imgGlow(img); glowCache.clear(); glowCache.set(img.src, c); set(c); } catch (e) { set(GLOWS.mono); } };
+    if (img.complete && img.naturalWidth) go(); else img.addEventListener('load', go, { once: true });
+  }
   // Square-ish photos and screenshots are centre-cropped to a 2:3 cover and scaled down (kept small in storage).
   function fileToCover(file) {
     return new Promise((res, rej) => {
@@ -1516,7 +1546,7 @@
     const anns = loadAnns(id).sort((a, b) => a.s.i - b.s.i || a.s.o - b.s.o);
     const cells = R.stats({ finishedAt: rv.finishedAt, startedAt: rv.startedAt, added: rec.added, secs: rv.secs, first: !rv.readings.length,
       highlights: anns.filter((a) => a.c).length, notes: anns.filter((a) => a.note).length });
-    let h = `<div class="fin" data-id="${esc(id)}"><div class="fin-hero"><div class="fin-glow" aria-hidden="true">${coverHTML(rec)}</div><div class="fin-cover">${coverHTML(rec, 'xl')}</div></div>` +
+    let h = `<div class="fin" data-id="${esc(id)}"><div class="fin-hero"><div class="fin-glow" aria-hidden="true"></div><div class="fin-cover">${coverHTML(rec, 'xl')}</div></div>` +
       `<h2 class="fin-t">${esc(rec.title)}</h2>${rec.author ? `<div class="fin-a">${esc(rec.author)}</div>` : ''}` +
       `<div class="fin-done" id="finStamp"><span>${CHECK}Finished</span><em>${esc(fmtDate(rv.finishedAt))}</em></div>` +
       (cells.length ? `<div class="fin-stats" id="finStats">${cells.map((c) => `<div><b>${esc(c.n)}</b><span>${esc(c.label)}</span></div>`).join('')}</div>` : '') +
@@ -1537,6 +1567,7 @@
         '<div class="fin-acts"><button class="btn" id="finAgain">Read again</button><button class="fin-link" id="finUndo">Not finished yet</button></div>';
     }
     $('finBody').innerHTML = h + '</div>';
+    paintGlow($('finBody').querySelector('.fin-glow'), $('finBody').querySelector('.fin-cover .cover'));
     finSheet.querySelector('.sbody').scrollTop = 0;
     paintRate(); sizeFin();
   }
@@ -1774,11 +1805,12 @@
         const ci = state.book ? Math.max(0, lastAbove(state.chapters, readLine() + 40)) : 0;
         const nch = state.book ? state.book.chapters.length : cur.chapters;
         // An inverse card: the cover big, its colour bleeding into the card behind it.
-        $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}"><div class="hero-bg" aria-hidden="true">${heroCover(cur)}</div>${heroCover(cur, 'lg')}<div class="hero-i">` +
+        $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}">${heroCover(cur, 'lg')}<div class="hero-i">` +
           `<div class="hero-k"><b>Continue</b>${colOf(cur.col) ? ` · ${esc(colOf(cur.col).title)}` : nch > 1 ? ` · Chapter ${ci + 1} of ${nch}` : ''}</div><div class="hero-t">${esc(cur.title)}</div>` +
           (cur.author ? `<div class="hero-a">${esc(cur.author)}</div>` : '') +
           `<div class="hero-p"><span>${heroProg(cur, p)}</span><div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div></div></div>` +
           `<button class="more" data-more="${cur.id}" aria-label="Options for ${esc(cur.title)}">${MORE}</button></div>`;
+        paintGlow($('libHero').firstElementChild, $('libHero').querySelector('.cover'));
       } else $('libHero').innerHTML = '';
 
       // (Off since the shelf below shows every book as a full-size cover; kept for a later "new" filter.)
