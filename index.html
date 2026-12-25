@@ -125,7 +125,7 @@
     <button class="nbtn done" id="noteSave">Done</button></div>
 </section>
 
-<section class="sheet tall" id="sheet-pdf" aria-label="Add this PDF">
+<section class="sheet tall" id="sheet-pdf" aria-label="Add this book">
   <div class="shead"><div class="grab"><span></span></div>
     <div class="sh-title"><div><div class="kick" id="pdfSub"></div><h2 id="pdfTitle"></h2></div><button class="pbtn accent" id="pdfAdd">Add</button></div></div>
   <div class="sbody"><div id="pdfBody"></div></div>
@@ -171,7 +171,7 @@
 <div id="dropzone"><div>Drop files to add them</div></div>
 <input type="file" id="coverFile" accept="image/*" hidden>
 <input type="file" id="sectionFile" multiple accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
-<input type="file" id="file" multiple accept=".md,.markdown,.txt,.pdf,text/markdown,text/plain,application/pdf" hidden>
+<input type="file" id="file" multiple accept=".md,.markdown,.txt,.pdf,.epub,text/markdown,text/plain,application/pdf,application/epub+zip" hidden>
 
 <script src="js/parser.js?v=__BUILD__"></script>
 <script src="js/store.js?v=__BUILD__"></script>
@@ -182,6 +182,7 @@
 <script src="js/paste.js?v=__BUILD__"></script>
 <script src="js/pdfbook.js?v=__BUILD__"></script>
 <script src="js/pdfread.js?v=__BUILD__"></script>
+<script src="js/epub.js?v=__BUILD__"></script>
 <script src="js/marks.js?v=__BUILD__"></script>
 <script src="js/mdedit.js?v=__BUILD__"></script>
 <script src="js/app.js?v=__BUILD__"></script>

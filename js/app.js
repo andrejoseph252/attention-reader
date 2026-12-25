@@ -1388,12 +1388,13 @@
       return CS.books.put(rec); }).then(() => rec);
   }
   // Several files at once: ask whether they belong together. col: straight into that collection.
-  const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+  const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf', isEpub = (f) => /\.epub$/i.test(f.name) || f.type === 'application/epub+zip', isBook = (f) => isPdf(f) || isEpub(f);
+  const bareName = (n) => n.replace(/\.(pdf|epub)$/i, '');
   function addFiles(files, col) {
-    const list = Array.from(files || []).filter((f) => isPdf(f) || /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type))
+    const list = Array.from(files || []).filter((f) => isBook(f) || /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-    if (!list.length) { toast('No text or PDF files found'); return; }
-    if (list.length === 1 && isPdf(list[0])) { previewPdf(list[0], col); return; }
+    if (!list.length) { toast('No text, PDF or EPUB files found'); return; }
+    if (list.length === 1 && isBook(list[0])) { previewPdf(list[0], col); return; }
     if (col) { addToCol(list, col); return; }
     if (list.length > 1) { askHowToAdd(list); return; }
     addBooks(list);
@@ -1430,29 +1431,34 @@
   let shapeFailed = false;
   const addedMsg = (msg) => { const f = shapeFailed; shapeFailed = false; return f ? msg + ', but it could not be shaped' : msg; };
   // One after another: the texts share one worker.
-  const readIn = (list) => list.reduce((p, f, i) => p.then((recs) => textOf(f).then((t) => ready(t, list.length > 1 ? `${i + 1} of ${list.length}` : '')).then((md) => addMarkdown(md, f.name)).then((r) => recs.concat(r))), Promise.resolve([]));
-  /* ---- PDFs: read on the device (js/pdfread.js), tidied into a book (js/pdfbook.js). One at a time shows a preview first. ---- */
-  const openPdf = (f) => { toast('Reading PDF…', '', null, 600000); return CS.pdfread.open(f, (d) => toast(`Reading PDF… ${Math.round(d * 100)}%`, '', null, 600000)); };
-  const textOf = (f) => (isPdf(f) ? openPdf(f).then((r) => CS.pdfbook.text(CS.pdfbook.build(r.pages, r))) : f.text());
+  const readIn = (list) => list.reduce((p, f, i) => p.then((recs) => textOf(f).then((t) => ready(t, list.length > 1 ? `${i + 1} of ${list.length}` : '')).then((md) => addMarkdown(md, bareName(f.name))).then((r) => giveCover(r, covers.get(f))).then((r) => recs.concat(r))), Promise.resolve([]));
+  /* ---- PDFs and EPUBs: read on the device (js/pdfread.js, js/epub.js), tidied into a book. One at a time shows a preview first. ---- */
+  const openPdf = (f) => { const kind = isEpub(f) ? 'EPUB' : 'PDF'; toast(`Reading ${kind}…`, '', null, 600000); return (isEpub(f) ? CS.epub : CS.pdfread).open(f, (d) => toast(`Reading ${kind}… ${Math.round(d * 100)}%`, '', null, 600000)); };
+  const makeBook = (raw, keep) => (raw.docs ? CS.epub.build(raw, { keep }) : CS.pdfbook.build(raw.pages, Object.assign({ keep }, raw)));
+  const textOf = (f) => (isBook(f) ? openPdf(f).then((r) => { if (r.cover) covers.set(f, r.cover); return CS.pdfbook.text(makeBook(r)); }) : f.text());
+  // An EPUB brings its own cover; one you chose yourself stays.
+  const covers = new WeakMap();
+  const giveCover = (rec, blob) => (!blob || rec.cover ? Promise.resolve(rec) : fileToCover(blob).then(notBlank).then((data) => updateBook(rec.id, (b) => { b.cover = data; }).then(() => { rec.cover = data; return rec; })).catch(() => rec));
+  const notBlank = (data) => new Promise((ok, no) => { const i = new Image(); i.onerror = no; i.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 12; const g = c.getContext('2d'); g.drawImage(i, 0, 0, 12, 12); const d = g.getImageData(0, 0, 12, 12).data; for (let k = 4; k < d.length; k += 4) if (Math.abs(d[k] - d[0]) + Math.abs(d[k + 1] - d[1]) + Math.abs(d[k + 2] - d[2]) > 24) { ok(data); return; } no(); }; i.src = data; });
   let pdf = null; // the one being previewed: { raw, name, col, keep, book, set }
   function previewPdf(f, col) {
     openPdf(f).then((raw) => {
-      if (openId === 'md') { toast('Finish editing first, then add the PDF'); return; }
+      if (openId === 'md') { toast('Finish editing first, then add the book'); return; }
       pdf = { raw, name: f.name, col, keep: new Set(), set: new Map() }; remakePdf();
       if (openId !== 'pdf') openSheet('pdf'); else buildPdf();
       $('toast').classList.remove('show');
     }).catch((err) => toast('Could not add: ' + err.message, '', null, 6000));
   }
   function remakePdf() {
-    pdf.book = CS.pdfbook.build(pdf.raw.pages, Object.assign({ keep: pdf.keep }, pdf.raw));
+    pdf.book = makeBook(pdf.raw, pdf.keep);
     pdf.book.sections.forEach((s) => { const k = s.page + s.title; if (pdf.set.has(k)) s.on = pdf.set.get(k); });
   }
   function buildPdf() {
     const b = pdf.book, on = b.sections.filter((s) => s.on), n = on.reduce((a, s) => a + s.words, 0);
-    $('pdfTitle').textContent = b.title || pdf.name.replace(/\.pdf$/i, ''); $('pdfSub').textContent = `${plural(on.length, 'part')} · ${n.toLocaleString()} words`; $('pdfAdd').disabled = !n;
+    $('pdfTitle').textContent = b.title || bareName(pdf.name); $('pdfSub').textContent = `${plural(on.length, 'part')} · ${n.toLocaleString()} words`; $('pdfAdd').disabled = !n;
     const row = (at, k, checked, title, note) => `<li><button role="checkbox" aria-checked="${checked}" data-${at}="${k}"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></i><span><b>${esc(title)}</b><small>${esc(note)}</small></span></button></li>`;
     $('pdfBody').innerHTML = `<ul class="pdfl">${b.sections.map((s, i) => row('sec', i, s.on, s.title || 'Untitled', s.why ? s.why : s.words.toLocaleString() + ' words')).join('')}</ul>` +
-      (b.out.length ? `<div class="libh"><span>Left out</span></div><ul class="pdfl">${b.out.map((o, i) => row('out', i, (o.keys || [o.key]).every((k) => pdf.keep.has(k)), o.text || o.why, (o.text ? o.why + ' · ' : '') + plural(o.pages, 'page'))).join('')}</ul>` : '');
+      (b.out.length ? `<div class="libh"><span>Left out</span></div><ul class="pdfl">${b.out.map((o, i) => row('out', i, (o.keys || [o.key]).every((k) => pdf.keep.has(k)), o.text || o.why, (o.text ? o.why + ' · ' : '') + plural(o.pages, pdf.raw.docs ? 'place' : 'page'))).join('')}</ul>` : '');
   }
   $('pdfBody').addEventListener('click', (e) => {
     const t = e.target.closest('button[role=checkbox]'); if (!t) return;
@@ -1462,8 +1468,8 @@
   });
   $('pdfAdd').onclick = () => {
     const p = pdf; if (!p) return; pdf = null; closeSheet();
-    const text = CS.pdfbook.text(p.book), file = p.name.replace(/\.pdf$/i, '');
-    ready(text).then((md) => addMarkdown(md, file)).then((r) => (p.col ? updateBook(r.id, (b) => { if (b.col !== p.col) delete b.topics; b.col = p.col; }).then(() => r) : r))
+    const text = CS.pdfbook.text(p.book), file = bareName(p.name);
+    ready(text).then((md) => addMarkdown(md, file)).then((r) => giveCover(r, p.raw.cover)).then((r) => (p.col ? updateBook(r.id, (b) => { if (b.col !== p.col) delete b.topics; b.col = p.col; }).then(() => r) : r))
       .then((r) => { toast(addedMsg('Added to library')); openBook(r); }).catch((err) => toast('Could not add: ' + err.message));
   };
   function addBooks(list) {
