@@ -1399,17 +1399,26 @@
     addBooks(list);
   }
   /* ---- Shaping: plain English text becomes Codeshape on the device (js/shape.js, in a worker). Shaped text passes through. ---- */
-  let shaper = null, shapeN = 0;
+  let shapers = [], shapeN = 0;
   const wantsShape = (t) => !CS.shape.isShaped(t) && CS.shape.isEnglish(t);
+  // A long book is cut at its headings and shaped by three workers side by side.
   function shapeText(text, tell) {
+    if (text.length < 60000) return shapePart(0, text, null, tell);
+    const { list, close } = CS.shape.pieces(text, 24000), done = list.map(() => 0), out = [], total = text.length; let next = 0;
+    const say = () => tell && tell(Math.min(1, done.reduce((n, d, i) => n + d * list[i].length, 0) / total));
+    const lane = async (k) => { while (next < list.length) { const i = next++; out[i] = await shapePart(k, list[i], close, (d) => { done[i] = d; say(); }); done[i] = 1; say(); } };
+    return Promise.all(Array.from({ length: Math.min(list.length, 3, Math.max(1, (navigator.hardwareConcurrency || 4) - 1)) }, (_, k) => lane(k)))
+      .then(() => { shapers.splice(1).forEach((w) => w && w.terminate()); return out.join('\n'); });
+  }
+  function shapePart(k, text, close, tell) {
     return new Promise((ok, no) => {
-      if (!shaper) shaper = new Worker('js/shape-worker.js');
-      const w = shaper, id = ++shapeN;
+      if (!shapers[k]) shapers[k] = new Worker('js/shape-worker.js');
+      const w = shapers[k], id = ++shapeN;
       const end = (fn, v) => { w.removeEventListener('message', on); w.removeEventListener('error', bad); fn(v); };
       const on = ({ data: d }) => { if (d.id !== id) return; if (d.md != null) end(ok, d.md); else if (d.error) end(no, new Error(d.error)); else if (tell) tell(d.done); };
-      const bad = () => { shaper = null; w.terminate(); end(no, new Error('the shaper stopped')); };
+      const bad = () => { shapers[k] = null; w.terminate(); end(no, new Error('the shaper stopped')); };
       w.addEventListener('message', on); w.addEventListener('error', bad);
-      w.postMessage({ id, text });
+      w.postMessage({ id, text, close });
     });
   }
   // One text, ready to add. If shaping fails the text is still added, as it was.

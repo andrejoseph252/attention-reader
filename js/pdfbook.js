@@ -115,6 +115,39 @@
   /* ---- the book ---- */
   const LABEL = /^(?:(?:chapter|book|part|section|canto|letter|lecture|sermon|homily|volume)\s+(?:[ivxlcdm]+|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|the \w+)|[ivxlcdm]+|\d{1,3})\.?$/i;
   const NAMED = /^(prologue|epilogue|preface|foreword|introduction|conclusion|afterword|appendix|notes|bibliography|index|acknowledg\w+|contents|table of contents|dedication)\b/i;
+  /* A photographed book with computer-read text behind it: letter sizes wobble from line to line and say nothing about bold.
+   * So sizes are evened out first: a line is a heading only if it is clearly larger and stands apart (or opens with "§ 2."). */
+  function steady(lines) {
+    const all = lines.flatMap((l) => Array(Math.ceil(l.t.length / 10)).fill(l.h)).sort((a, b) => a - b), H = all[all.length >> 1] || 10;
+    if (all.filter((h) => Math.abs(h - H) < 0.3).length > all.length * 0.6) return false;
+    const leads = new Map(), w = lines.map((l) => l.x1 - l.x0).sort((a, b) => a - b)[Math.floor(lines.length * 0.7)] || 1;
+    lines.forEach((b, i) => { const a = lines[i - 1]; if (a && a.page === b.page && a.y > b.y) tally(leads, Math.round((a.y - b.y) * 2) / 2, 1); });
+    const lead = mode(leads) || H * 1.5, gap = (i) => (lines[i - 1] && lines[i - 1].page === lines[i].page ? lines[i - 1].y - lines[i].y : 1e3), upper = (l) => l.t === l.t.toUpperCase();
+    const PART = /^(§ ?|\()[\dlI]{1,2} ?\.\)? \S/;
+    // words the reading ran together: "ofChristianity", "TheArians"
+    lines.forEach((l) => { l.t = l.t.replace(/(?<![\p{L}’'])([Oo]f|[Tt]he|[Ii]n|[Tt]o|[Aa]nd|[Bb]y)(?=\p{Lu}(?:\p{L}|(?!\S)))/gu, '$1 ').replace(/^l(?=\. \p{Lu})/u, '1').replace(/(?<=[.,”’])\[\d{1,2}[lIJ|](?!\S)/, ''); });
+    const big = lines.map((l) => !(PART.test(l.t) && l.h < H * 1.68) && l.h >= H * 1.36 && (l.x1 - l.x0 < w * 0.9 || upper(l)));
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (big[i] && (gap(i) > lead * 1.25 || (i && lines[i - 1].big))) {
+        let j = i + 1; l.t = l.t.replace(/^(part|chapter|section|book)([ivxl]+)(?=\.?$)/i, '$1 $2');
+        while (j < lines.length && gap(j) <= Math.max(lead * 1.3, l.h * 1.35) && (big[j] || (upper(lines[j]) && /\p{L}/u.test(lines[j].t)))) j++;
+        const h = (LABEL.test(l.t) ? l.h : Math.max(...lines.slice(i, j).map((x) => x.h))) >= H * 1.68 ? H * 2 : H * 1.5;
+        for (; i < j; i++) { lines[i].h = h; lines[i].big = true; } i--; continue;
+      }
+      l.h = H;
+      if (PART.test(l.t) && l.x1 - l.x0 < w * 0.6 && l.t.length < 70 && gap(i) > lead * 1.25) { l.sub = true; l.t = l.t.replace(/^(§ ?|\()([\dlI]{1,2}) ?\./, (_, a, n) => a.trim() + (a[0] === '§' ? ' ' : '') + n.replace(/[lI]/g, '1') + '.'); }
+    }
+    return true;
+  }
+  /* Numbered divisions ("2." alone on a line, starting again in every chapter) belong to the paragraph they open. */
+  function numbered(lines, mid) {
+    const val = (l) => (/^(?=.*[\dlIi])[\dlIioO]{1,3}\s?[.\-•]?$/.test(l.t) && Math.abs((l.x0 + l.x1) / 2 - mid(l)) < 14 ? +l.t.replace(/[^\dlIioO]/g, '').replace(/[lIi]/g, '1').replace(/[oO]/g, '0') : 0);
+    const c = lines.map((l, i) => ({ l, i, v: val(l) })).filter((x) => x.v && lines[x.i + 1] && !lines[x.i + 1].big && !LABEL.test(lines[x.i + 1].t));
+    const again = c.filter((x, i) => i && x.v <= c[i - 1].v).length, on = c.filter((x, i) => i && x.v === c[i - 1].v + 1).length;
+    if (c.length < 5 || !again || on < c.length * 0.5) return;
+    c.forEach((x) => { x.l.gone = true; lines[x.i + 1].num = x.v; });
+  }
   function build(pages, opt) {
     opt = opt || {}; const info = opt.info || {}, all = pages.map((p, n) => linesOf(p, n)), split = all.filter((l) => l.e2);
     if (split.length > 1 && split.length > all.length * 0.35) { const hint = split.map((l) => l.e2).sort((a, b) => a - b)[split.length >> 1]; all.forEach((l, n) => { if (!l.e2) all[n] = linesOf(pages[n], n, hint); }); }
@@ -126,6 +159,13 @@
     const hide = notes && !(opt.keep && opt.keep.has('marks'));
     lines.forEach((l) => { l.t = l.t.replace(/\uE000([^\uE001]*)\uE001/g, (_, d) => (hide ? '' : d.replace(/\d/g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]))).trim(); });
     if (!lines.length) return { title: info.Title || '', author: info.Author || '', sections: [], out: f.out, words: 0 };
+    // "[12]" in the text, counting up: a note's number too
+    const refs = lines.flatMap((l) => [...l.t.matchAll(/(?<=\S ?)\[\s?([\do]{1,3})\.?\s?\]/g)].map((m) => +m[1].replace(/o/g, '0'))), rise = refs.filter((x, i) => i && x > refs[i - 1] && x < refs[i - 1] + 15).length;
+    if (refs.length > 5 && rise > refs.length * 0.6) {
+      f.out.push({ key: 'refs', why: 'Note numbers in brackets', text: '', pages: new Set(lines.filter((l) => /\S ?\[\s?[\do]{1,3}\.?\s?\]/.test(l.t)).map((l) => l.page)).size });
+      if (!(opt.keep && opt.keep.has('refs'))) lines.forEach((l) => { l.t = l.t.replace(/(?<=\S)\s?\[\s?[\do]{1,3}\.?\s?\]/g, ''); });
+    }
+    const uneven = steady(lines);
     const hs = new Map(), lefts = new Map(), rights = new Map(), leads = new Map();
     lines.forEach((l) => tally(hs, l.h, l.t.length)); const H = mode(hs);
     const isBody = (l) => Math.abs(l.h - H) <= 0.6;
@@ -144,10 +184,23 @@
       if (i < c.length && open && /^(\d{1,3}|[*†‡§])/.test(c[i].t || c[i].marks[0] || '')) { before = true; for (const l of c.slice(i)) l.note = true; }
     }
 
+    // "Footnotes:" on a line of its own: what follows is notes, up to the next heading
+    let inNotes = false; lines.forEach((l, i) => { if (/^(foot|end)notes:?$/i.test(l.t)) { inNotes = true; l.gone = true; return; } if (l.big || (!uneven && l.h > H * 1.12)) inNotes = false; if (inNotes) l.note = true; });
+    // printed contents: the page that says so and those after it, until lines run the full width again
+    for (let p = 0, on = false; p < all.length; p++) {
+      const c = all[p].filter((l) => !f.drop.has(l)); if (c.slice(0, 3).some((l) => /^(table of )?contents[.:]?$/i.test(l.t))) on = true;
+      if (on && (c.length < 6 || c.filter((l) => l.x1 - l.x0 > (R(l) - L(l)) * 0.85 && !/(\. ?){4,}/.test(l.t)).length > c.length * 0.3)) on = false;
+      if (on) for (const l of c) l.toc = !/^(table of )?contents[.:]?$/i.test(l.t);
+    }
+    // notes read off a photograph are mostly too garbled to help: listed as left out, to be put back if wanted
+    if (uneven && lines.some((l) => l.note)) { f.out.push({ key: 'notes', why: 'Footnotes, hard to read in this scan', text: '', pages: new Set(lines.filter((l) => l.note).map((l) => l.page)).size }); if (!(opt.keep && opt.keep.has('notes'))) lines.forEach((l) => { if (l.note) l.gone = true; }); }
+    numbered(lines, (l) => (L(l) + R(l)) / 2);
+
     // headings: bigger than the text; or bold, capitals or a bare "IV", standing alone and centred
     const lone = (l, i) => { const a = lines[i - 1], b = lines[i + 1]; return (!a || a.page !== l.page || a.col !== l.col || a.y - l.y > LEAD * 1.25 || a.head) && (!b || b.page !== l.page || b.col !== l.col || l.y - b.y > LEAD * 1.15 || b.h !== l.h || (b.bold && l.bold)); };
     lines.forEach((l, i) => {
-      if (l.note || !/\p{L}|\d/u.test(l.t) || l.t.length > 160) return;
+      if (l.note || l.toc || l.gone || !/\p{L}|\d/u.test(l.t) || l.t.length > 160) return;
+      if (uneven) { if (l.big) l.head = 1; else if (l.sub) l.head = 3; return; }
       const c = (l.x0 + l.x1) / 2, w = R(l) - L(l), centred = (Math.abs(c - (L(l) + R(l)) / 2) < 14 && l.x0 > L(l) + 12) || (!l.col && Math.abs(c - l.pw / 2) < 6 && l.x1 - l.x0 < l.pw * 0.5), caps = l.t === l.t.toUpperCase() && /\p{L}{3}/u.test(l.t), full = l.x1 - l.x0 > w * 0.94;
       if (/(\. ?){4,}/.test(l.t)) return;
       if (l.h > H * 1.12) l.head = 1;
@@ -170,6 +223,7 @@
       h.level = usable ? (outline.has(shapeOf(h.t)) ? Math.min(3, outline.get(shapeOf(h.t)) + 1) : 3)
         : chapH ? (h.h >= chapH - 0.3 && (LABEL.test(h.t) || h.h > H * 1.12 || NAMED.test(h.t)) ? 1 : 2) : top.length ? (h.h >= top[0] - 0.3 ? 1 : h.h > H * 1.12 ? 2 : 3) : LABEL.test(h.t) || NAMED.test(h.t) ? 1 : 2;
     });
+    lines.forEach((l) => { if (l.sub && l.H) l.H.level = 3; });
     // "CHAPTER I" with its title under it, and a line announcing it above, are one opening
     heads.forEach((h, q) => {
       const n = heads[q + 1], between = n && lines.slice(h.i + 1, n.i).some((l) => !l.gone && !l.head);
@@ -178,6 +232,11 @@
       else if (n.level === 1 && (LABEL.test(n.t) || LABEL.test(h.t)) && h.level > 1) h.level = 1;
     });
 
+    // "SECTION II" over its title is one heading as well
+    heads.forEach((h, q) => {
+      const n = heads[q + 1]; if (!n || h.level < 2 || n.level !== h.level || n.page !== h.page || !LABEL.test(h.t) || LABEL.test(n.t) || lines.slice(h.i + 1, n.i).some((l) => !l.gone)) return;
+      h.t = h.t.replace(/\.$/, '') + (/^\d+\.?$/.test(h.t) ? '. ' : ': ') + n.t; n.l.gone = true;
+    });
     if (!heads.some((h) => h.level === 2)) heads.forEach((h) => { if (h.level === 3) h.level = 2; });
 
     /* ---- lines -> paragraphs, in sections ---- */
@@ -186,14 +245,17 @@
     const join = (a, b) => { const h = a.match(/(\p{L}+)[-\u00AD]$/u), n = b.match(h && /\p{Lu}{2,}[-\u00AD]$/u.test(a) ? /^\p{Lu}{2,}/u : /^\p{Ll}\p{L}*/u); if (h && n) { const hy = (h[1] + '-' + n[0]).toLowerCase(), one = (h[1] + n[0]).toLowerCase(); return known.has(hy) && !known.has(one) ? a + b : a.slice(0, -1) + b; } return a + (/[—–]$/.test(a) ? '' : ' ') + b; };
     // a heading all in capitals reads better in ordinary title case
     const SMALL = /^(a|an|and|as|at|but|by|for|from|in|into|is|nor|of|on|or|the|to|with|which)$/;
-    const calm = (t) => (t !== t.toUpperCase() || !/\p{L}{4}/u.test(t) ? t : t.toLowerCase().replace(/[\p{L}\d’']+/gu, (w, i, all) => (w.length > 0 && ROMAN.test(w) && w !== 'mix' && w !== 'did' ? w.toUpperCase() : i && SMALL.test(w) && !/[:.?!]\s*$/.test(all.slice(0, i)) ? w : w[0].toUpperCase() + w.slice(1))));
+    const calm = (t) => ((t.match(/\p{Ll}/gu) || []).length > (uneven ? t.length * 0.08 : 0) || !/\p{L}{4}/u.test(t) ? t : t.toLowerCase().replace(/[\p{L}\d’']+/gu, (w, i, all) => (w.length > 0 && ROMAN.test(w) && w !== 'mix' && w !== 'did' ? w.toUpperCase() : i && SMALL.test(w) && !/[:.?!]\s*$/.test(all.slice(0, i)) ? w : w[0].toUpperCase() + w.slice(1))));
     const say = (h) => '#'.repeat(h.level) + ' ' + h.t.replace(/\s+/g, ' ');
     lines.forEach((l) => {
       if (l.gone || !l.t) return;
       if (l.head) {
         const h = l.H; para = null; last = null;
-        h.t = calm(h.t);
-        if (h.level === 1 && !(sec && sec.opening && sec.page === h.page)) { open(h.t, h.page); sec.opening = true; sec.parts.push('# ' + h.t); return; }
+        h.t = calm(h.t).replace(/(?<=\p{L}{4})\.$/u, '');
+        if (h.level === 1 && !(sec && sec.opening && sec.page === h.page)) {
+          const m = h.t.match(/^((?:chapter|part|book)\s+[ivxlcdm\d]+)\s?[.:—–-]+\s+(\S.{2,})$/i); open(m ? m[1] + ': ' + m[2] : h.t, h.page); sec.opening = true;
+          if (m) { sec.label = m[1]; sec.name = m[2]; } sec.parts.push(m ? `# ${m[1]}\n\n# ${m[2]}` : '# ' + h.t); return;
+        }
         if (!sec) open('', l.page);
         if (sec.opening && h.level === 1) {
           // one opening for the lot; a line announcing the chapter goes just under it
@@ -208,7 +270,8 @@
       if (!sec) open('', l.page);
       if (l.note) { const N = sec.notes, m = l.t.match(/^(\d{1,3}|[*†‡§])/) || l.marks.length; if (m || !N.length) N.push((l.marks.length && !/^\d/.test(l.t) ? l.marks[0] + ' ' : '') + l.t); else N[N.length - 1] = join(N[N.length - 1], l.t); return; }
       sec.opening = false;
-      const right = R(l), left = L(l); let fresh = !para || !last;
+      if (l.num) { para = null; l.t = `${l.num}. ${l.t}`; }
+      const left = L(l); let fresh = para == null || !last;
       if (!fresh) {
         const moved = last.page !== l.page || last.col !== l.col, indent = l.x0 - left > H * 0.7 && l.x0 - left < H * 5, wasIn = last.x0 - L(last) > H * 0.7, short = last.x1 < R(last) - (R(last) - L(last)) * 0.08;
         if (Math.abs(last.h - l.h) > 1.2) fresh = true;
@@ -225,19 +288,23 @@
     });
 
     const words = (t) => (t.match(/\S+/g) || []).length;
+    // "Part I" on a page of its own opens the chapter after it
+    for (let i = sections.length - 2; i >= 0; i--) { const s = sections[i], n = sections[i + 1]; if (s.label && !s.notes.length && s.parts.length === 1 && /^# /.test(n.parts[0] || '')) { n.parts.unshift(s.parts[0]); sections.splice(i, 1); } }
     let begun = false;
     const res = sections.map((s) => {
       const body = s.parts.filter((x) => !/^#{1,3} /.test(x)), text = s.parts.concat(s.notes.length ? ['### Notes'].concat(s.notes) : []).join('\n\n'), n = words(body.join(' ')), all = s.parts.join(' ');
       const long = body.filter((x) => words(x) > 25).length; let why = '';
       if (/^(general )?index\b/i.test(s.title) && long < 3) why = 'Index';
-      else if ((s.dots || 0) > 3 && s.dots > s.lines * 0.4 || /^(table of )?contents$/i.test(s.title)) why = 'Printed contents';
+      else if ((s.dots || 0) > 3 && s.dots > s.lines * 0.4 || /^(table of )?contents[.:]?$/i.test(s.title)) why = 'Printed contents';
       else if (/\bISBN\b|all rights reserved|library of congress|\bcopyright ©|public domain|https?:\/\/\S+/i.test(all) && n < 600 && !begun) why = 'About this edition';
       else if (!begun && !long && n < 150) why = n > 0 || s.parts.length ? 'Title page' : '';
       else if (!n) why = begun ? 'Heading with no text' : 'Title page';
+      if (/^transcriber/i.test(s.title)) why = 'About this edition';
+      if (/^about the (author|translator|editor|publisher)/i.test(s.title)) why = 'About the author';
       if (!why) begun = true;
       return { title: s.title.replace(/\s+/g, ' ') || (body[0] || '').split(' ').slice(0, 6).join(' '), text, words: n, on: !why, why, page: s.page + 1 };
     }).filter((s) => s.text.trim());
-    const front = heads.filter((h) => h.page < 3).sort((a, b) => b.h - a.h)[0], tidy = (t) => (/\p{L}/u.test(t || '') && !/\.(docx?|pdf|indd|tex|qxd)$|^(untitled|microsoft word)/i.test(t.trim()) ? t.trim() : '');
+    const front = heads.filter((h) => h.page < 3 && !LABEL.test(h.t) && !NAMED.test(h.t)).sort((a, b) => b.h - a.h)[0], tidy = (t) => (/\p{L}/u.test(t || '') && !/\.(docx?|pdf|indd|tex|qxd)$|^(untitled|microsoft word)/i.test(t.trim()) ? t.trim() : '');
     // headers that only repeat the title, the author or a chapter's name are one entry
     const same = (t) => t.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim(), names = heads.map((h) => same(h.t)).concat(same(info.Title || ''), same(info.Author || ''), same(front ? front.t : ''), same((info.Title || '') + ' ' + (info.Author || ''))).concat(res.map((s) => same(s.title)));
     const known2 = (o) => o.key.startsWith('top:') && names.includes(o.key.slice(4)), run = f.out.filter(known2);

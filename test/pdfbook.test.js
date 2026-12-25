@@ -37,3 +37,21 @@ test('numbered chapters at the top of pages are not taken for a repeated header'
   const pages = [1, 2, 3, 4, 5].map((n) => ({ w: 420, h: 600, items: [at('CHAPTER ' + ['I', 'II', 'III', 'IV', 'V'][n - 1], 170, 540, 15)].concat([0, 1, 2, 3, 4, 5].map((k) => at(full('Words that fill the line of page ' + n), 50, 500 - k * 14))) }));
   assert.strictEqual(B.build(pages).sections.filter((s) => s.on).length, 5);
 });
+test('a photographed book: wobbling letter sizes are evened out, numbered divisions join their paragraphs', () => {
+  const wob = [9, 8.4, 9.6, 10.2, 8.8, 9.9, 10.7, 8.1], pages = []; let k = 0;
+  for (const ch of ['I', 'II', 'III']) {
+    const items = [at('CHAPTER ' + ch + '.', 10, 755, 17.5), at('OF THE ' + { I: 'GATE', II: 'WALL', III: 'POND' }[ch] + '.', 10, 737, 16), at('SECTION I.', 10, 705, 13.5), at('A FIRST LOOK.', 10, 690, 15)];
+    let y = 660; const line = (s, w = 590) => { items.push({ s, x: 10, y, h: wob[k++ % 8], w, f: 'Courier' }); y -= 15.5; };
+    for (const n of [0, 2, 3, 4]) {
+      if (n) { y -= 17; items.push({ s: n + (n % 2 ? '-' : ' .'), x: 300, y, h: 10.5, w: 11, f: 'Courier' }); y -= 22; }
+      for (let i = 0; i < 6; i++) line(`Line ${i} of part ${n} of the chapter on the things that were seen there by all who came and`);
+      line(`that was the end ofPeter in ${ch}.`, 200);
+    }
+    pages.push({ w: 612, h: 792, items });
+  }
+  const b = B.build(pages), t = B.text(b);
+  assert.deepStrictEqual(b.sections.map((s) => s.title), ['Chapter I: Of the Gate', 'Chapter II: Of the Wall', 'Chapter III: Of the Pond']);
+  assert.strictEqual((t.match(/^#+ /gm) || []).length, 9);
+  assert.strictEqual((t.match(/^## Section I: A First Look$/gm) || []).length, 3);
+  assert.strictEqual((t.match(/^[234]\. Line 0 .* end of Peter in I+\.$/gm) || []).length, 9);
+});

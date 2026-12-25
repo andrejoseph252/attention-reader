@@ -154,10 +154,19 @@
   const safe = (t) => t.replace(/^(\d+)([.)])(?=\s)/, '$1\\$2').replace(/^([-+>#])(?=\s)/, '\\$1');
   const words = (t) => t.replace(/\*\*/g, '').replace(/\\(?=[-+>#.)])/g, '').replace(/\s+/g, '');
 
-  function* steps(text, grammar, clause) {
+  // Stories and talk have short sentences.
+  const isClose = (bl) => { const all = bl.filter((b) => b.type === 'p').flatMap((b) => sentences(b.text)); return all.length > 0 && all.reduce((n, s) => n + s.split(' ').length, 0) / all.length <= 24; };
+  // A long text in pieces, cut at headings, to be shaped side by side; close is settled for the whole.
+  function pieces(text, size) {
+    const out = ['']; let code = false;
+    for (const l of clean(text).split('\n')) { if (/^```/.test(l)) code = !code; if (!code && /^#{1,3} /.test(l) && out[out.length - 1].length > size) out.push(''); out[out.length - 1] += l + '\n'; }
+    return { close: isClose(blocks(text)), list: out };
+  }
+  // close: whether to lay it out as a story; worked out from the text if not given
+  function* steps(text, grammar, clause, asClose) {
     const bl = blocks(text);
     // Stories and talk (short sentences) keep each paragraph together, and "and…" steps in; essays get a gap after every sentence.
-    const all = bl.filter((b) => b.type === 'p').flatMap((b) => sentences(b.text)), close = all.length > 0 && all.reduce((n, s) => n + s.split(' ').length, 0) / all.length <= 24;
+    const close = asClose == null ? isClose(bl) : asClose;
     const out = [], total = bl.reduce((n, b) => n + (b.text || '').length, 1); let done = 0, kept = 0, pv = '';
     for (const b of bl) {
       if (b.type === 'h') out.push('#'.repeat(b.level) + ' ' + b.text, '');
@@ -179,7 +188,7 @@
     }
     return { md: out.join('\n').trim() + '\n', kept };
   }
-  function run(text, grammar, clause, tell) { const it = steps(text, grammar, clause); for (;;) { const r = it.next(); if (r.done) return r.value; if (tell) tell(r.value.done); } }
-  const api = { isEnglish, blocks, sentences, run, steps, isShaped, clean, words };
+  function run(text, grammar, clause, tell, close) { const it = steps(text, grammar, clause, close); for (;;) { const r = it.next(); if (r.done) return r.value; if (tell) tell(r.value.done); } }
+  const api = { isEnglish, blocks, sentences, run, steps, pieces, isShaped, clean, words };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else (root.CS = root.CS || {}).shape = api;
 })(typeof self !== 'undefined' ? self : this);
