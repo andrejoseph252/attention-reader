@@ -137,12 +137,9 @@
       <button class="colmore" id="colMore" aria-label="Collection options" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg></button>
       <button class="addbtn" id="btnAdd" aria-label="Add books"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add</span></button>
     </div>
+    <div class="seg" id="allSort" role="radiogroup" aria-label="Sort by" hidden></div>
   </div>
   <div class="sbody">
-    <div id="pasteBox" hidden>
-      <textarea id="pasteText" placeholder="Paste any text here"></textarea>
-      <div class="row"><button class="btn primary" id="btnPasteAdd">Add to library</button><button class="btn" id="btnPasteCancel">Cancel</button></div>
-    </div>
     <div id="colView" hidden>
       <div class="colhero" id="colHero"></div>
       <div class="annsearch"><label class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.5 15.5l4.5 4.5"/></svg><input id="colQ" type="search" placeholder="Search titles" aria-label="Search titles in this collection" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
@@ -150,15 +147,23 @@
       <div class="chips" id="colChips" role="group" aria-label="Topics"></div>
       <ul class="arts" id="colList"></ul>
     </div>
+    <div id="allView" hidden><ul class="tiles" id="allList"></ul></div>
+    <div id="shelfView">
+    <div id="pasteBox" hidden>
+      <textarea id="pasteText" placeholder="Paste any text here"></textarea>
+      <div class="row"><button class="btn primary" id="btnPasteAdd">Add to library</button><button class="btn" id="btnPasteCancel">Cancel</button></div>
+    </div>
     <div id="libHero"></div>
+    <div id="libRead"></div>
     <div id="libNext"></div>
-    <div class="libh" id="libAllH"><span>All books</span><span class="kick" id="libCount"></span></div>
-    <ul class="shelf" id="libList"></ul>
+    <div id="libCols"></div>
+    <div id="libFin"></div>
     <div class="libfoot">
       <div class="libactions"><button id="btnPaste">Paste text</button><button id="libSample" hidden>Restore sample</button></div>
       <p class="note" id="libNote"></p>
       <div class="bkup"><div class="bk-t"><b>Backup</b><span class="note" id="bkNote"></span></div><button class="btn small" id="btnBackup">Back up</button><button class="btn small" id="btnRestore">Restore</button><input type="file" id="bkFile" accept=".json,.txt,application/json,text/plain" hidden></div>
       <div class="row"><button class="btn small" id="btnUpdate">Get latest version</button><span class="note" id="buildInfo"></span></div>
+    </div>
     </div>
   </div>
   <div class="bm-scrim" id="bmScrim"></div>
@@ -178,6 +183,7 @@
 <script src="js/sample.js?v=__BUILD__"></script>
 <script src="js/review.js?v=__BUILD__"></script>
 <script src="js/backup.js?v=__BUILD__"></script>
+<script src="js/shelf.js?v=__BUILD__"></script>
 <script src="js/shape.js?v=__BUILD__"></script>
 <script src="js/paste.js?v=__BUILD__"></script>
 <script src="js/pdfbook.js?v=__BUILD__"></script>

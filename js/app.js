@@ -1811,14 +1811,16 @@
     if (rv.finishedAt) return `<b>Finished</b><em>${rv.rating ? starsHTML(rv.rating, 'md') : esc(fmtDate(rv.finishedAt))}</em>`;
     if (p >= 0.98) return '<b>At the end</b><em></em>';
     const mins = fmtMin(b.words * (1 - p) / wpm());
-    return p > 0 ? `<b>${Math.round(p * 100)}<i>%</i></b><em>${mins} left</em>` : `<b>New</b><em>${mins}</em>`;
+    return p > 0 ? `<b>${Math.round(p * 100)}<i>%</i></b><em>${mins.replace(/( h \d+) min$/, '$1')} left</em>` : `<b>New</b><em>${mins}</em>`;
   }
 
   /* ---- Library sheet ---- */
-  let libBooks = [];
+  let libBooks = [], libSeq = 0;
   function buildLib() {
     closeBookMenu(true);
+    const seq = ++libSeq; // only the latest build paints
     Promise.all([CS.books.all(), CS.books.usingIndexedDB(), CS.cols.all()]).then(([all, idb, cs]) => {
+      if (seq !== libSeq) return;
       cols = cs;
       // Older records lack a clause count; work it out once.
       // Books added by an older version keep the title etc. worked out back then; refresh them once
@@ -1839,53 +1841,183 @@
       if (libCol && !colOf(libCol)) libCol = null;
       paintColMode();
       if (libCol) { buildCol(); return; }
-      // On the shelf: loose books, and one tile per collection (an article of a collection that is gone counts as loose).
-      const inside = (c) => all.filter((b) => b.col === c.id);
-      const shelf = all.filter((b) => !colOf(b.col)).map((b) => ({ b, t: opened(b) }))
-        .concat(cols.map((c) => ({ c, arts: inside(c), t: Math.max(c.added || 0, ...inside(c).map(opened)) }))).sort((x, y) => y.t - x.t);
-      const n = shelf.length, nb = shelf.filter((x) => x.b).length;
-      const hours = Math.round(all.reduce((a, b) => a + (b.words || 0), 0) / wpm() / 60 * 10) / 10;
-      const finished = all.filter((b) => isFin(b.id)).length;
-      const started = all.filter((b) => { const p = progressOf(b); return p > 0 && p < 0.98 && !isFin(b.id); }).length;
-      $('libKick').textContent = n ? `Library · ${nb || !cols.length ? `${nn(nb)} book${nb === 1 ? '' : 's'}` : ''}${nb && cols.length ? ' · ' : ''}${cols.length ? plural(cols.length, 'collection') : ''}` : 'Library';
-      $('libSub').textContent = n ? [started ? `${started} in progress` : '', finished ? `${finished} finished` : '', `${hours || '<0.1'} h of reading`].filter(Boolean).join(' · ') : 'No books yet';
+      // The shelf goes by what you are doing with a book, which the app already knows: reading it, not started, finished.
+      // An article of a collection that is gone counts as a loose book.
+      const loose = all.filter((b) => !colOf(b.col));
+      const done = loose.filter((b) => isFin(b.id)), open = loose.filter((b) => !isFin(b.id) && b !== cur);
+      const going = open.filter((b) => progressOf(b) > 0), next = open.filter((b) => !progressOf(b));
+      const groups = cols.map((c) => ({ c, arts: all.filter((b) => b.col === c.id) })).map((x) => Object.assign(x, { t: Math.max(x.c.added || 0, ...x.arts.map(opened)) })).sort((x, y) => y.t - x.t);
+      const n = loose.length + cols.length, reading = going.length + (cur && !isFin(cur.id) && progressOf(cur) > 0 ? 1 : 0);
+      $('libKick').textContent = n ? `Library · ${[loose.length || !cols.length ? plural(loose.length, 'book') : '', cols.length ? plural(cols.length, 'collection') : ''].filter(Boolean).join(' · ')}` : 'Library';
+      $('libSub').textContent = n ? [reading ? `${reading} reading` : '', done.length ? `${done.length} finished` : ''].filter(Boolean).join(' · ') || 'Nothing started yet' : 'No books yet';
+      if (libAll) { buildAll(loose, groups, cur, seq); return; }
 
-      if (cur) {
-        const p = isFin(cur.id) ? 1 : progressOf(cur);
-        const ci = state.book ? Math.max(0, lastAbove(state.chapters, readLine() + 40)) : 0;
-        const nch = state.book ? state.book.chapters.length : cur.chapters;
-        // An inverse card: the cover big, its colour bleeding into the card behind it.
-        $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}">${heroCover(cur, 'lg')}<div class="hero-i">` +
-          `<div class="hero-k"><b>Continue</b>${colOf(cur.col) ? ` · ${esc(colOf(cur.col).title)}` : nch > 1 ? ` · Chapter ${ci + 1} of ${nch}` : ''}</div><div class="hero-t">${esc(cur.title)}</div>` +
-          (cur.author ? `<div class="hero-a">${esc(cur.author)}</div>` : '') +
-          `<div class="hero-p"><span>${heroProg(cur, p)}</span><div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div></div></div>` +
-          `<button class="more" data-more="${cur.id}" aria-label="Options for ${esc(cur.title)}">${MORE}</button></div>`;
-        paintGlow($('libHero').firstElementChild, $('libHero').querySelector('.cover'));
-      } else $('libHero').innerHTML = '';
+      // The spines need their covers' colours first (kept after the first time, so this is immediate from then on).
+      withTones(done).then(() => {
+        if (seq !== libSeq) return;
+        if (cur) {
+          const p = isFin(cur.id) ? 1 : progressOf(cur);
+          const ci = state.book ? Math.max(0, lastAbove(state.chapters, readLine() + 40)) : 0;
+          const nch = state.book ? state.book.chapters.length : cur.chapters;
+          const at = colOf(cur.col) ? esc(colOf(cur.col).title) : nch > 1 ? `Chapter ${ci + 1} of ${nch}` : '';
+          // An inverse card: the cover big, its colour bleeding into the card behind it.
+          $('libHero').innerHTML = `<div class="hero" data-open="${cur.id}">${heroCover(cur, 'lg')}<div class="hero-i">` +
+            `<div class="hero-k"><b>Continue</b></div><div class="hero-t">${esc(cur.title)}</div>` +
+            (cur.author ? `<div class="hero-a">${esc(cur.author)}</div>` : '') +
+            `<div class="hero-p">${at ? `<div class="hero-k">${at}</div>` : ''}<span>${heroProg(cur, p)}</span><div class="bar"><i style="width:${(p * 100).toFixed(1)}%"></i></div></div></div>` +
+            `<button class="more" data-more="${cur.id}" aria-label="Options for ${esc(cur.title)}">${MORE}</button></div>`;
+          paintGlow($('libHero').firstElementChild, $('libHero').querySelector('.cover'));
+        } else $('libHero').innerHTML = '';
 
-      // (Off since the shelf below shows every book as a full-size cover; kept for a later "new" filter.)
-      const fresh = [];
-      $('libNext').innerHTML = fresh.length ? `<div class="libh"><span>Up next</span><span class="kick">${nn(fresh.length)}</span></div><div class="nextrow">` +
-        fresh.map((b) => `<div class="nx" data-open="${b.id}" role="button" tabindex="0" aria-label="Open ${esc(b.title)}">${coverHTML(b)}<div class="nx-t">${esc(b.title)}</div><div class="nx-m">${esc(progressLine(b, 0))}</div></div>`).join('') + '</div>' : '';
+        // "All by color" stands beside the last heading: the finished shelf once there is one.
+        const last = done.length ? 'fin' : groups.length ? 'cols' : next.length ? 'next' : 'read';
+        const head = (id, t, k) => `<div class="libh"><h3>${t}<small>${k}</small></h3>${id === last && n > 1 ? '<button class="see" id="btnAll">All by color</button>' : ''}</div>`;
+        $('libRead').innerHTML = !n ? `<button class="addrow" id="tileAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a book</button>`
+          : going.length ? head('read', cur ? 'Also reading' : 'Reading', going.length) + `<ul class="tiles">${going.map((b) => bookTile(b, cur)).join('')}</ul>` : '';
+        const row = $('libNext').querySelector('.tilerow'), left = row ? row.scrollLeft : 0;
+        $('libNext').innerHTML = next.length ? head('next', 'Up next', next.length) + `<ul class="tilerow">${next.map((b) => bookTile(b, cur)).join('')}</ul>` : '';
+        if (left) $('libNext').querySelector('.tilerow') && ($('libNext').querySelector('.tilerow').scrollLeft = left);
+        $('libCols').innerHTML = groups.length ? head('cols', 'Collections', groups.length) + groups.map(({ c, arts }) => colCard(c, arts, cur)).join('') : '';
+        $('libFin').innerHTML = done.length ? head('fin', 'Finished', done.length) + '<div id="bookcase"></div>' : '';
+        finished = done; if (!done.some((b) => b.id === pulled)) pulled = null;
+        buildCase();
+        $('libSample').hidden = all.some((b) => b.id === 'sample');
+        $('libNote').textContent = idb ? 'Books and covers are stored on this device and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';
+        bkNote();
+        if (backFrom) shelfBack();
+      });
+    });
+  }
+  // One book as its full cover, with its progress, name and the ⋯ menu below.
+  function bookTile(b, cur) {
+    const rv = reviewOf(b.id), done = !!rv.finishedAt, p = done ? 1 : progressOf(b), isCur = cur && b.id === cur.id;
+    return `<li class="tile${isCur ? ' cur' : ''}${done ? ' done' : ''}" data-open="${b.id}"><div class="tile-c">${coverHTML(b)}</div>` +
+      (!done && p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : '') +
+      `<div class="tile-i"><div class="tile-t">${esc(b.title)}</div>` +
+      `<div class="tile-m"><span>${esc(b.author || (b.chapters ? plural(b.chapters, 'chapter') : ''))}</span><span class="st">${done ? 'Finished' : esc(progressLine(b, p).replace(/ left$/, ''))}</span>${done && rv.rating ? starsHTML(rv.rating, 'sm') : ''}</div>` +
+      `<button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></div></li>`;
+  }
 
-      $('libAllH').hidden = !n;
-      $('libCount').textContent = nn(n);
-      $('libList').innerHTML = shelf.map(({ b, c, arts }) => {
-        if (c) return colTile(c, arts, cur);
-        const rv = reviewOf(b.id), done = !!rv.finishedAt, p = done ? 1 : progressOf(b), isCur = cur && b.id === cur.id;
-        return `<li class="tile${isCur ? ' cur' : ''}${done ? ' fin' : ''}" data-open="${b.id}">` +
-          `<div class="tile-c">${coverHTML(b)}</div><div class="tile-i">` +
-          `<div class="tile-t">${esc(b.title)}</div>` +
-          `<div class="tile-m"><span>${esc(b.author || (b.chapters ? `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}` : ''))}</span><span class="st">${done ? 'Finished' : isCur ? 'Reading · ' + Math.round(p * 100) + '%' : progressLine(b, p)}</span>${done && rv.rating ? starsHTML(rv.rating, 'sm') : ''}</div>` +
-          (!done && p > 0 && p < 0.98 ? `<div class="tbar"><i style="width:${(p * 100).toFixed(1)}%"></i></div>` : '') +
-          `</div><button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></li>`;
-      }).join('') + `<li class="addrow" id="tileAdd"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add a book</li>`;
-      $('libSample').hidden = all.some((b) => b.id === 'sample');
-      $('libNote').textContent = idb ? 'Books and covers are stored on this device and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';
-      bkNote();
+  /* ---- The finished shelf ----
+     A finished book stands spine out, in the colour of its cover, so the pile that only grows takes the least room.
+     Tapping a spine pulls the book out: its full cover stands in a tray right under that shelf, and the shelf keeps the
+     gap. The spine itself stays in the page as the gap, so nothing else moves. js/shelf.js has the arithmetic. */
+  const SH = CS.shelf;
+  let finished = [], pulled = null, caseW = 0;
+  // Spine colours of uploaded covers, kept in cs:tones as { id: [which cover, tone] }.
+  const coverKey = (b) => b.cover.length + b.cover.slice(-10);
+  const toneOf = (b) => {
+    if (!b.cover) { const r = recipeOf(b.title || 'Untitled'), [g, ink] = SH.RECIPE[r]; return { g, ink, r }; }
+    const t = tones[b.id]; return t && t[0] === coverKey(b) && t[1] || { g: '#3a3835', ink: '#ffffff', x: 0.5 };
+  };
+  let tones = kv.get('cs:tones', {}) || {};
+  function withTones(list) {
+    const need = list.filter((b) => b.cover && !(tones[b.id] && tones[b.id][0] === coverKey(b)));
+    const one = (b) => new Promise((ok) => {
+      const img = new Image(); img.onerror = ok;
+      img.onload = () => {
+        try {
+          const w = 144, h = 216, c = document.createElement('canvas'); c.width = w; c.height = h;
+          const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h);
+          tones[b.id] = [coverKey(b), SH.tone(g.getImageData(0, 0, w, h).data, w, h)];
+        } catch {}
+        ok();
+      };
+      img.src = b.cover;
+    });
+    const font = list.some((b) => b.cover) && document.fonts && document.fonts.load ? document.fonts.load('800 20px Archivo').catch(() => {}) : null;
+    const work = Promise.all([font, ...need.map(one)]).then(() => {
+      if (!need.length) return;
+      for (const id of Object.keys(tones)) if (!libBooks.some((b) => b.id === id && b.cover) && !cols.some((c) => c.id === id)) delete tones[id];
+      kv.set('cs:tones', tones);
+    });
+    return Promise.race([work, new Promise((ok) => setTimeout(ok, 2500))]); // a cover that will not load never holds up the Library
+  }
+  const PANEL_H = 114; // the framed panel of art on a spine (.sp-a)
+  const ruler = document.createElement('canvas').getContext('2d');
+  function spineOf(b) {
+    const t = toneOf(b), art = !!b.cover, h = SH.height(b.title), name = SH.spineTitle(b.title);
+    ruler.font = art ? '800 100px Archivo, Geist, sans-serif' : '640 100px Geist, sans-serif';
+    const w = SH.width(b.words), f = SH.fit(name, w, h - 24 - PANEL_H - 11, (x) => Math.max(0.1, art ? ruler.measureText(x.toUpperCase()).width / 100 : ruler.measureText(x).width / 100 - 0.02 * x.length));
+    return { b, t, h, f, w, at: reviewOf(b.id).finishedAt };
+  }
+  function spineHTML(x) {
+    const { b, t, h, f, w } = x;
+    // The panel of art: the cover drawn so that the part with the picture fills the panel, moved to its liveliest slice.
+    const ch = PANEL_H / SH.PANEL.h, cw = ch / 1.5;
+    const strip = b.cover ? `<img src="${b.cover}" alt="" draggable="false" style="width:${cw.toFixed(1)}px;height:${ch}px;left:${((w - 12) / 2 - t.x * cw).toFixed(1)}px;top:${(PANEL_H / 2 - 1 - SH.PANEL.y * ch).toFixed(1)}px">` : `<span class="cover gen cv-${t.r}"><span class="bg"></span><span class="g"></span></span>`;
+    return `<button class="spine${b.cover ? ' art' : ' r-' + t.r}${x.lean ? ' lean' : ''}" data-spine="${b.id}" style="width:${w}px;--h:${h}px;--c:${t.g};--on:${t.ink}" aria-expanded="false" aria-label="${esc(b.title + (b.author ? ', ' + b.author : ''))}">` +
+      `<span class="sp-t" style="font-size:${f.fs.toFixed(1)}px"><span>${f.lines.map(esc).join('<br>')}</span></span><span class="sp-a">${strip}</span></button>`;
+  }
+  function buildCase() {
+    const el = $('bookcase'); if (!el) return;
+    caseW = el.clientWidth;
+    const room = caseW - 44, shelves = SH.pack(finished.map(spineOf), room, 2);
+    // The last book of all leans on its neighbour when there is room for it.
+    const end = shelves[shelves.length - 1]; if (end && end.items.length > 1 && room - end.used > 38) end.items[end.items.length - 1].lean = true;
+    el.innerHTML = shelves.map((s) => `<div class="bshelf" role="group" aria-label="Finished in ${s.year}"><div class="books">${s.items.map(spineHTML).join('')}</div>` +
+      `<div class="plank"><span>${s.year}</span><span>${s.n ? plural(s.n, 'book') : ''}</span></div></div>`).join('');
+    paintPulled(true);
+  }
+  const spineEl = (id) => [...$('libFin').querySelectorAll('.spine')].find((e) => e.dataset.spine === id);
+  function paintPulled(still) {
+    const el = $('bookcase'), old = el.querySelector('.tray'); if (old) old.remove();
+    for (const s of el.querySelectorAll('.spine')) {
+      const out = s.dataset.spine === pulled, was = s.classList.contains('out');
+      s.classList.toggle('out', out); s.setAttribute('aria-expanded', out);
+      s.classList.toggle('back', was && !out && !still);
+      const by = s.previousElementSibling; s.classList.toggle('up', s.classList.contains('lean') && !!by && by.dataset.spine === pulled); // nothing left to lean on
+    }
+    const b = pulled && finished.find((x) => x.id === pulled), at = b && spineEl(pulled); if (!at) return;
+    const rv = reviewOf(b.id), when = new Date(rv.finishedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    at.closest('.bshelf').insertAdjacentHTML('afterend', `<div class="tray${still ? ' still' : ''}" style="--c:${toneOf(b).g}"><div class="tray-c" data-open="${b.id}">${coverHTML(b)}</div><div class="tray-i"><div class="tray-t">${esc(b.title)}</div>` +
+      (b.author ? `<div class="tray-a">${esc(b.author)}</div>` : '') + (rv.rating ? `<div class="tray-r">${starsHTML(rv.rating, 'md')}</div>` : '') + `<div class="kick">Finished ${esc(when)}</div>` +
+      `<div class="tray-b"><button class="btn primary" data-open="${b.id}">Open</button><button class="tray-x" data-spine="${b.id}">Put back</button></div>` +
+      `<button class="more" data-more="${b.id}" aria-label="Options for ${esc(b.title)}">${MORE}</button></div></div>`);
+  }
+  function pull(id) {
+    const spine = spineEl(id); if (!spine) return;
+    const tray = $('bookcase').querySelector('.tray');
+    if (pulled === id) { // put it back
+      pulled = null;
+      const end = () => { paintPulled(); if (document.activeElement === document.body) spine.focus({ preventScroll: true }); };
+      if (!tray || !tray.animate || reduceMotion()) { end(); return; }
+      tray.style.overflow = 'hidden';
+      const a = tray.animate([{ height: tray.offsetHeight + 'px', opacity: 1 }, { height: 0, paddingTop: 0, paddingBottom: 0, opacity: 0 }], { duration: 240, easing: 'ease-in-out' });
+      a.onfinish = a.oncancel = () => { if (!pulled && tray.isConnected) end(); };
+      return;
+    }
+    pulled = id;
+    const shelf = spine.closest('.bshelf'), y = shelf.getBoundingClientRect().top;
+    paintPulled();
+    libBody.scrollTop += shelf.getBoundingClientRect().top - y; // a tray closing further up must not move the shelf in hand
+    const view = libBody.getBoundingClientRect(), t = shelf.nextElementSibling.getBoundingClientRect();
+    const by = Math.min(t.bottom - view.bottom, shelf.getBoundingClientRect().top - view.top - 14);
+    if (by > 0) libBody.scrollBy({ top: by, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }
+  addEventListener('resize', () => { const el = $('bookcase'); if (openId === 'lib' && el && el.clientWidth && el.clientWidth !== caseW) buildCase(); });
+
+  /* ---- All books: every cover at full size, collections included, by colour, name or latest ---- */
+  let libAll = false, allTop = 0, allSort = 'color';
+  function buildAll(loose, groups, cur, seq) {
+    $('allSort').innerHTML = [['recent', 'Recent'], ['az', 'A–Z'], ['color', 'Color']].map(([k, t]) => `<button role="radio" data-sort="${k}" aria-checked="${k === allSort}" class="${k === allSort ? 'on' : ''}">${t}</button>`).join('');
+    const opened = (b) => kv.get('cs:opened:' + b.id, 0) || b.added || 0;
+    let list = [...loose.map((b) => ({ b, x: b, t: opened(b) })), ...groups.map((g) => ({ g, x: g.c, t: g.t }))].sort((p, q) => q.t - p.t);
+    (allSort === 'color' ? withTones(list.map((i) => i.x)) : Promise.resolve()).then(() => {
+      if (seq !== libSeq) return;
+      if (allSort === 'az') list.sort((p, q) => byName(p.x.title, q.x.title));
+      if (allSort === 'color') list = list.map((i) => ({ i, k: SH.order(toneOf(i.x).g) })).sort((p, q) => p.k - q.k).map((o) => o.i);
+      $('allList').innerHTML = list.map((i) => (i.b ? bookTile(i.b, cur) : colTile(i.g.c, i.g.arts, cur))).join('');
       if (backFrom) shelfBack();
     });
   }
+  function showAll(on) {
+    if (on) { shelfTop = libBody.scrollTop; allSort = 'color'; }
+    libAll = on; paintColMode(); buildLib();
+    libBody.scrollTop = on ? 0 : shelfTop;
+    const v = $(on ? 'allView' : 'shelfView'); if (v.animate && !reduceMotion()) v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+  }
+  $('allSort').addEventListener('click', (e) => { const b = e.target.closest('[data-sort]'); if (b) { allSort = b.dataset.sort; libBody.scrollTop = 0; buildLib(); } });
   const MORE = '<svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>';
 
   function openFromLib(id) { CS.books.get(id).then((b) => { if (!b) return; closeSheet(); if (!state.rec || state.rec.id !== id) openBook(b); }); }
@@ -1893,13 +2025,15 @@
     const more = e.target.closest('[data-more]');
     if (more) { e.stopPropagation(); (/^col:/.test(more.dataset.more) ? openColMenu : openBookMenu)(more.dataset.more); return; }
     if (e.target.closest('#tileAdd')) { pickFiles(null); return; }
-    const ct = e.target.closest('[data-col]'); if (ct) { showCol(ct.dataset.col, ct.querySelector('.cover')); return; }
-    const op = e.target.closest('[data-open]');
-    if (op && !e.target.closest('.bookmenu')) openFromLib(op.dataset.open);
+    if (e.target.closest('#btnAll')) { showAll(true); return; }
+    const op = e.target.closest('[data-open], [data-col], [data-spine]'); if (!op || e.target.closest('.bookmenu')) return;
+    if (op.dataset.spine) pull(op.dataset.spine);
+    else if (op.dataset.col) showCol(op.dataset.col, op.querySelector('.cover'));
+    else openFromLib(op.dataset.open);
   });
   $('sheet-lib').addEventListener('contextmenu', (e) => {
-    const t = e.target.closest('[data-open], [data-col]'); if (!t) return;
-    e.preventDefault(); if (t.dataset.col) openColMenu(t.dataset.col); else openBookMenu(t.dataset.open);
+    const t = e.target.closest('[data-open], [data-col], [data-spine]'); if (!t) return;
+    e.preventDefault(); if (t.dataset.col) openColMenu(t.dataset.col); else openBookMenu(t.dataset.open || t.dataset.spine);
   });
 
   /* ---- Collections: articles that share one place on the shelf ----
@@ -1917,19 +2051,35 @@
   const heroCover = (b, cls) => { const c = !b.cover && colOf(b.col); return c ? colCover(c, artsOf(c.id), cls) : coverHTML(b, cls); };
   function colTile(c, arts, cur) {
     const read = arts.filter(isRead).length, on = cur && cur.col === c.id;
-    return `<li class="tile coltile${on ? ' cur' : ''}" data-col="${c.id}"><div class="tile-c">${colCover(c, arts)}</div><div class="tile-i"><div class="tile-t">${esc(c.title)}</div>` +
-      `<div class="tile-m"><span>${plural(arts.length, 'article')}</span><span class="st">${on ? 'Reading' + (read ? ` · ${read} read` : '') : read + ' read'}</span></div>` +
+    return `<li class="tile coltile${on ? ' cur' : ''}" data-col="${c.id}"><div class="tile-c">${colCover(c, arts)}</div>` +
       (read ? `<div class="tbar"><i style="width:${(read / arts.length * 100).toFixed(1)}%"></i></div>` : '') +
-      `</div><button class="more" data-more="${c.id}" aria-label="Options for ${esc(c.title)}">${MORE}</button></li>`;
+      `<div class="tile-i"><div class="tile-t">${esc(c.title)}</div><div class="tile-m"><span>${plural(arts.length, 'article')}</span><span class="st">${read} read</span></div>` +
+      `<button class="more" data-more="${c.id}" aria-label="Options for ${esc(c.title)}">${MORE}</button></div></li>`;
+  }
+  // What to read on in a collection: the unread article opened last; if none has been opened, the first by name.
+  function nextIn(arts) {
+    const left = arts.filter((b) => !isRead(b)), going = left.find((b) => kv.get('cs:opened:' + b.id, 0) > 0);
+    return { going, next: going || left.slice().sort((a, b) => byName(a.title, b.title))[0] };
+  }
+  const I_ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.5 6.5L18 12l-5.5 5.5"/></svg>';
+  // On the shelf a collection has a row to itself: its cover, and beside it the article to read next.
+  function colCard(c, arts) {
+    const read = arts.filter(isRead).length, { going, next } = nextIn(arts);
+    return `<div class="colcard" data-col="${c.id}"><div class="tile coltile"><div class="tile-c">${colCover(c, arts)}</div></div><div class="cc-i"><div class="cc-t">${esc(c.title)}</div>` +
+      `<div class="kick">${plural(arts.length, 'article')}<br>${read} read</div>` + (read ? `<div class="tbar"><i style="width:${(read / arts.length * 100).toFixed(1)}%"></i></div>` : '') +
+      (next ? `<div class="cc-n"><div class="kick">${going ? 'Continue' : read ? 'Next article' : 'Start with'}</div><button data-open="${next.id}"><span>${esc(next.title)}</span>${I_ARROW}</button></div>` : '') +
+      `<button class="more" data-more="${c.id}" aria-label="Options for ${esc(c.title)}">${MORE}</button></div></div>`;
   }
   // Switch the sheet between the shelf and one collection.
   const libBody = $('sheet-lib').querySelector('.sbody');
   function paintColMode() {
-    const c = colOf(libCol), sh = $('sheet-lib');
-    sh.classList.toggle('in-col', !!c);
+    const c = colOf(libCol), sh = $('sheet-lib'), all = libAll && !c;
+    sh.classList.toggle('in-col', !!c); sh.classList.toggle('in-all', all);
     if (!c) sh.classList.remove('scrolled', 'searching');
-    $('colView').hidden = !c; $('colBack').hidden = !c; $('colMore').hidden = !c; $('libKick').hidden = !!c; $('libSub').hidden = !!c;
-    $('libTitle').textContent = c ? c.title : 'Your shelf'; // in a collection: the small title once the large one has scrolled away
+    $('colView').hidden = !c; $('allView').hidden = !all; $('allSort').hidden = !all; $('shelfView').hidden = !!c || all;
+    $('colBack').hidden = !c && !all; $('colMore').hidden = !c; $('libKick').hidden = !!c || all; $('libSub').hidden = !!c || all;
+    $('colBack').lastChild.textContent = c && libAll ? 'All books' : 'Library';
+    $('libTitle').textContent = c ? c.title : all ? 'All books' : 'Your shelf'; // in a collection: the small title once the large one has scrolled away
     $('btnAdd').setAttribute('aria-label', c ? 'Add articles' : 'Add books');
   }
   // One cover moving between its place on the shelf and the large one in the collection: `el` starts where `from` was.
@@ -1941,7 +2091,7 @@
   }
   // cover: the tapped tile's, which grows into the collection's large cover.
   function showCol(id, cover) {
-    if (!libCol) shelfTop = libBody.scrollTop;
+    if (!libCol) { if (libAll) allTop = libBody.scrollTop; else shelfTop = libBody.scrollTop; }
     libCol = id; colTopic = null; colQuery = ''; $('colQ').value = ''; colHero = '';
     if (!cover) { buildLib(); libBody.scrollTop = 0; return; }
     const from = cover.getBoundingClientRect();
@@ -1958,15 +2108,15 @@
   }
   function shelfBack() {
     const { id, rect } = backFrom; backFrom = null;
-    libBody.scrollTop = shelfTop;
+    libBody.scrollTop = libAll ? allTop : shelfTop;
     if (reduceMotion() || !libBody.animate) return;
-    const tile = $('libList').querySelector(`[data-col="${id}"]`);
-    for (const el of [$('libHero'), $('libAllH'), ...$('libList').children]) if (el !== tile) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+    const tile = $(libAll ? 'allList' : 'libCols').querySelector(`[data-col="${id}"]`);
+    for (const el of libAll ? $('allList').children : [$('libHero'), $('libRead'), $('libNext'), $('libFin'), ...$('libCols').children]) if (el !== tile) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
     if (!tile) return;
     tile.style.zIndex = 3; setTimeout(() => { tile.style.zIndex = ''; }, 500);
     flyCover(tile.querySelector('.cover'), rect);
   }
-  $('colBack').onclick = leaveCol;
+  $('colBack').onclick = () => (libCol ? leaveCol() : showAll(false));
   libBody.addEventListener('scroll', () => {
     if (!libCol) return;
     const t = $('colHero').querySelector('.ch-t');
@@ -1977,13 +2127,11 @@
   function buildColHero(arts) {
     const c = colOf(libCol), read = arts.filter(isRead).length;
     const hours = Math.round(arts.reduce((n, b) => n + (b.words || 0), 0) / wpm() / 6) / 10;
-    // Read on: the unread article opened last; if none has been opened, the first by name.
-    const left = arts.filter((b) => !isRead(b)), going = left.find((b) => kv.get('cs:opened:' + b.id, 0) > 0);
-    const next = going || left.slice().sort((a, b) => byName(a.title, b.title))[0];
+    const { going, next } = nextIn(arts);
     const h = `<div class="ch-c"><i></i><i></i>${colCover(c, arts)}</div><h2 class="ch-t">${esc(c.title)}</h2>` +
       `<div class="libsub" id="colSub">${arts.length ? `${plural(arts.length, 'article')} · ${read} read · ${hours || '<0.1'} h` : 'Nothing here yet'}</div>` +
       (read ? `<div class="bar ch-p"><i style="width:${(read / arts.length * 100).toFixed(1)}%"></i></div>` : '') +
-      (next ? `<button class="btn primary ch-go" data-open="${next.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.5 6.5L18 12l-5.5 5.5"/></svg><span>${going ? 'Continue ·' : 'Start with'} ${esc(next.title)}</span></button>` : '');
+      (next ? `<button class="btn primary ch-go" data-open="${next.id}">${I_ARROW}<span>${going ? 'Continue ·' : 'Start with'} ${esc(next.title)}</span></button>` : '');
     if (h === colHero) return; // nothing changed: keep the picture from blinking
     colHero = h; $('colHero').innerHTML = h;
     paintGlow($('sheet-lib'), $('colHero').querySelector('.cover'));
@@ -2773,7 +2921,7 @@
   let openId = null;
   const builders = { aa: buildAa, toc: buildToc, pins: () => { annBooks = null; buildPins(); },
     // Reading something from a collection: the Library opens at that collection if you left it there; else at the shelf.
-    lib: () => { if (!stayInCol && !(state.rec && state.rec.col === libCol)) libCol = null; stayInCol = false; buildLib(); }, search: () => runSearch(), finish: buildFinish, pdf: buildPdf };
+    lib: () => { if (!stayInCol && !(state.rec && state.rec.col === libCol)) libCol = null; if (!stayInCol) { libAll = false; pulled = null; } stayInCol = false; buildLib(); }, search: () => runSearch(), finish: buildFinish, pdf: buildPdf };
   function openSheet(id) {
     if (openId === id) return closeSheet();
     // The text editor holds unsaved changes: ask first (two taps).
