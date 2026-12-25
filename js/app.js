@@ -2076,6 +2076,7 @@
     const c = colOf(libCol), sh = $('sheet-lib'), all = libAll && !c;
     sh.classList.toggle('in-col', !!c); sh.classList.toggle('in-all', all);
     if (!c) sh.classList.remove('scrolled', 'searching');
+    if ($('colView').hidden === !!c || $('allView').hidden === all) swipeReset(); // the page changes: undo a swipe's offset
     $('colView').hidden = !c; $('allView').hidden = !all; $('allSort').hidden = !all; $('shelfView').hidden = !!c || all;
     $('colBack').hidden = !c && !all; $('colMore').hidden = !c; $('libKick').hidden = !!c || all; $('libSub').hidden = !!c || all;
     $('colBack').lastChild.textContent = c && libAll ? 'All books' : 'Library';
@@ -2116,7 +2117,58 @@
     tile.style.zIndex = 3; setTimeout(() => { tile.style.zIndex = ''; }, 500);
     flyCover(tile.querySelector('.cover'), rect);
   }
-  $('colBack').onclick = () => (libCol ? leaveCol() : showAll(false));
+  const libGoBack = () => (libCol ? leaveCol() : showAll(false));
+  $('colBack').onclick = libGoBack;
+  // Swipe right from the left side: the same as the back button. The page follows the finger; past a third of the
+  // width, or with a flick, it goes back (a collection's cover flies home from where the finger left it).
+  // Up and down moves stay with the sheet's own drag handler, which leaves sideways ones alone.
+  const SWIPE_ZONE = 44;
+  function swipeReset() {
+    $('sheet-lib').classList.remove('swiping', 'swipe-end');
+    for (const v of [$('colView'), $('allView')]) { v.style.removeProperty('--swipe'); v.style.removeProperty('--swipe-o'); }
+  }
+  {
+    const sh = $('sheet-lib');
+    let g = null;
+    const settle = () => { // not far enough: the page slides back
+      sh.classList.add('swipe-end');
+      g.view.style.setProperty('--swipe', '0px'); g.view.style.setProperty('--swipe-o', '1');
+      const id = g.id; g = null;
+      setTimeout(() => { if (id === swipeId) swipeReset(); }, 300);
+    };
+    let swipeId = 0;
+    sh.addEventListener('touchstart', (e) => {
+      if (g) { if (g.on) settle(); g = null; return; } // a second finger calls it off
+      if (e.touches.length !== 1 || !(libCol || libAll) || !sh.classList.contains('open') || sh.classList.contains('menu-open')) return;
+      const t = e.touches[0], left = sh.getBoundingClientRect().left;
+      if (t.clientX - left > SWIPE_ZONE) return;
+      g = { id: ++swipeId, view: $(libCol ? 'colView' : 'allView'), x0: t.clientX, y0: t.clientY, on: false, d: 0, lx: t.clientX, lt: performance.now(), v: 0 };
+    }, { passive: true });
+    sh.addEventListener('touchmove', (e) => {
+      if (!g) return;
+      const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+      if (!g.on) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (dx <= Math.abs(dy)) { g = null; return; }
+        g.on = true; g.x0 += 6; swipeReset(); sh.classList.add('swiping');
+      }
+      if (e.cancelable) e.preventDefault();
+      const now = performance.now();
+      g.v = 0.6 * ((t.clientX - g.lx) / Math.max(1, now - g.lt)) + 0.4 * g.v;
+      g.lx = t.clientX; g.lt = now; g.d = Math.max(0, t.clientX - g.x0);
+      g.view.style.setProperty('--swipe', g.d.toFixed(1) + 'px');
+      g.view.style.setProperty('--swipe-o', Math.max(0.15, 1 - g.d / sh.offsetWidth * 1.3).toFixed(3));
+    }, { passive: false });
+    sh.addEventListener('touchend', () => {
+      if (!g) return;
+      if (!g.on) { g = null; return; }
+      const v = performance.now() - g.lt > 80 ? 0 : g.v; // the finger rested before it was lifted: no flick
+      if (!(v > 0.3 && g.d > 12) && !(g.d > sh.offsetWidth / 3 && v > -0.2)) { settle(); return; }
+      g = null; $('colQ').blur();
+      libGoBack(); // the page stays where the finger left it until the shelf is painted (paintColMode)
+    });
+    sh.addEventListener('touchcancel', () => { if (g && g.on) settle(); g = null; });
+  }
   libBody.addEventListener('scroll', () => {
     if (!libCol) return;
     const t = $('colHero').querySelector('.ch-t');
