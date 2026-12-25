@@ -11,7 +11,7 @@
   const okKey = (k) => /^cs:[\w:.-]{1,120}$/.test(k) && !SKIP.has(k);
   const COVER = /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/;
   // Values kept per book, which a restored book replaces as a set.
-  const PER_BOOK = ['pos', 'hl', 'pins', 'pins-old', 'opened', 'review', 'started', 'time'];
+  const PER_BOOK = ['pos', 'place', 'hl', 'pins', 'pins-old', 'opened', 'review', 'started', 'time'];
 
   function pack(records, values, at) {
     const kv = {};

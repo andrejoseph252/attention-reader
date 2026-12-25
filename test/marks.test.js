@@ -63,3 +63,13 @@ test('after an edit: clause numbers map across, and quotes are found anywhere, q
   assert.equal(findClause(T, 'one  two', 1), 0);
   assert.equal(findClause(T, 'missing', 1), -1);
 });
+
+test('wiping lines off a highlight leaves what is above and below them', () => {
+  const { cut } = require('../js/marks.js');
+  assert.deepEqual(cut(5, 5, 5, 5), []);
+  assert.deepEqual(cut(5, 8, 5, 6), [[7, 8]]);
+  assert.deepEqual(cut(5, 8, 7, 12), [[5, 6]]);
+  assert.deepEqual(cut(5, 8, 6, 7), [[5, 5], [8, 8]]);
+  assert.deepEqual(cut(5, 8, 1, 3), [[5, 8]]);
+  assert.deepEqual(cut(5, 8, 9, 9), [[5, 8]]);
+});

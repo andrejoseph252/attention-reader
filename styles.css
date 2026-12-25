@@ -68,19 +68,19 @@
 [data-skin="oled"]  { --bg:#000000; --panel:#0D0D0F; --panel2:#17171B; --raise:rgba(255,255,255,.045);
   --ink:#EDE9E2; --dim:#A9A59D; --ink-3:#8C877F; --faint:#3A3835; --line:rgba(255,255,255,.075); --line2:rgba(255,255,255,.13); --rail:rgba(237,233,226,.16);
   --accent:#F4AE52; --accent-ink:#1A1206; --neg:#FF7C8E; --piv:#F0B860; --meta:#9DB3CF; --chip:rgba(150,170,200,.10);
-  --pin:rgba(244,174,82,.10); --pulse:rgba(244,174,82,.24); --glass:rgba(24,24,27,.66); --scrim-c:rgba(0,0,0,.6); --hl-a:.26; --cap:#000; color-scheme:dark; }
+  --pin:rgba(244,174,82,.10); --pulse:rgba(244,174,82,.24); --glass:rgba(24,24,27,.66); --scrim-c:rgba(0,0,0,.6); --hl-a:.34; --hl-e:.5; --cap:#000; color-scheme:dark; }
 [data-skin="slate"] { --bg:#0D1015; --panel:#12161C; --panel2:#1A1F27; --raise:rgba(170,195,240,.05);
   --ink:#DCE2EC; --dim:#A0AABA; --ink-3:#8993A5; --faint:#333A46; --line:rgba(175,195,230,.085); --line2:rgba(175,195,230,.15); --rail:rgba(200,215,240,.16);
   --accent:#8EB6FF; --accent-ink:#07142B; --neg:#FF8C9C; --piv:#E8BE6C; --meta:#9DB1D0; --chip:rgba(140,165,210,.11);
-  --pin:rgba(142,182,255,.10); --pulse:rgba(142,182,255,.22); --glass:rgba(22,27,35,.66); --scrim-c:rgba(4,6,10,.6); --hl-a:.26; --cap:#0D1015; color-scheme:dark; }
+  --pin:rgba(142,182,255,.10); --pulse:rgba(142,182,255,.22); --glass:rgba(22,27,35,.66); --scrim-c:rgba(4,6,10,.6); --hl-a:.3; --hl-e:.45; --cap:#0D1015; color-scheme:dark; }
 [data-skin="sepia"] { --bg:#F3EDE2; --panel:#F8F3EA; --panel2:#EAE2D3; --raise:rgba(70,45,10,.045);
   --ink:#26211A; --dim:#574E41; --ink-3:#6B6152; --faint:#CFC5B2; --line:rgba(70,45,10,.11); --line2:rgba(70,45,10,.18); --rail:rgba(70,45,10,.19);
   --accent:#B5521D; --accent-ink:#FFF6EC; --neg:#B32F48; --piv:#8C5208; --meta:#47586D; --chip:rgba(78,93,111,.09);
-  --pin:rgba(181,82,29,.09); --pulse:rgba(181,82,29,.2); --glass:rgba(248,243,234,.76); --scrim-c:rgba(30,22,10,.34); --hl-a:.34; --cap:#1F1B16; color-scheme:light; }
+  --pin:rgba(181,82,29,.09); --pulse:rgba(181,82,29,.2); --glass:rgba(248,243,234,.76); --scrim-c:rgba(30,22,10,.34); --hl-a:.4; --hl-e:.56; --cap:#1F1B16; color-scheme:light; }
 [data-skin="day"]   { --bg:#F6F6F3; --panel:#FFFFFF; --panel2:#EEEEEA; --raise:rgba(0,0,0,.035);
   --ink:#131313; --dim:#55554F; --ink-3:#686863; --faint:#D4D4CE; --line:rgba(0,0,0,.075); --line2:rgba(0,0,0,.13); --rail:rgba(0,0,0,.15);
   --accent:#2F55F4; --accent-ink:#FFFFFF; --neg:#CF2850; --piv:#965400; --meta:#3F5A80; --chip:rgba(74,99,133,.08);
-  --pin:rgba(47,85,244,.07); --pulse:rgba(47,85,244,.16); --glass:rgba(255,255,255,.78); --scrim-c:rgba(10,10,20,.3); --hl-a:.34; --cap:#141414; color-scheme:light; }
+  --pin:rgba(47,85,244,.07); --pulse:rgba(47,85,244,.16); --glass:rgba(255,255,255,.78); --scrim-c:rgba(10,10,20,.3); --hl-a:.4; --hl-e:.56; --cap:#141414; color-scheme:light; }
 
 @supports (height: 100dvh) { :root { --app-h: 100dvh; } }
 /* Home-screen app: guarantee room for the status bar + Dynamic Island and the home indicator. */
@@ -176,13 +176,14 @@ body::after { content: ""; position: fixed; left: 0; right: 0; top: calc(var(--a
 /* Library leaves the book, the others act on it: a hairline between them. */
 #pill #btnLib { position: relative; margin-right: 9px; }
 #pill #btnLib::after { content: ""; position: absolute; right: -5px; top: 12px; bottom: 12px; width: 1px; background: var(--line2); pointer-events: none; }
-/* A line to go back to: the bookmark is filled in. */
+/* A saved place to go back to: the bookmark is filled in. */
 #pill #btnStop.has svg { color: var(--accent); fill: currentColor; }
 
 /* ---------- Reading column ---------- */
 #reader {
   position: fixed; top: 0; left: 0; right: 0; height: var(--app-h);
   overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom; /* sideways belongs to the highlighter (see Swipes in js/app.js) */
 }
 .sheet-open #reader { overflow-y: hidden; }
 #book {
@@ -288,7 +289,6 @@ strong.neg, strong.piv, strong .neg, strong .piv { font-weight: 700; }
 /* ---------- Highlights & notes ----------
    A soft tinted wash with rounded ends; the negation / pivot colours and the rails show through. */
 :root { --hl-marker: color-mix(in srgb, var(--accent) 24%, transparent); --hl-yellow: rgba(var(--hl-y), var(--hl-a)); --hl-green: rgba(var(--hl-g), var(--hl-a)); --hl-blue: rgba(var(--hl-b), var(--hl-a)); --hl-pink: rgba(var(--hl-p), var(--hl-a)); --hl-purple: rgba(var(--hl-v), var(--hl-a)); }
-[data-skin="slate"] { --hl-a: .22; }
 /* Coloured words keep their hue on a highlight but move a little toward the text colour, so they stay
    readable (WCAG AA) on every highlight colour in every skin. */
 mark.hl { color: inherit; background: none; padding: .06em 0; border-radius: var(--r-xs); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -310,26 +310,41 @@ mark.hl mark.hl { padding: 0; color: inherit; }
 .nm::before { content: ""; position: absolute; inset: min(-12px, calc((.95em - 44px) / 2)) min(-12px, calc((.95em - 44px) / 2)); }
 .nm svg { width: .66em; height: .66em; stroke-width: 2.2; }
 
-/* Line highlights: the row itself is tinted (a whole clause, or several in a block), with the tint
-   reaching a little past the text on both sides. No outline, no tick; the rails show through. */
-.cl.lh { background: var(--lh); border-radius: var(--r-s); -webkit-box-decoration-break: clone; box-decoration-break: clone;
-  box-shadow: -7px 0 0 0 var(--lh), 5px 0 0 0 var(--lh); }
-.cl.lh:not(.lh-b) { box-shadow: -7px 0 0 0 var(--lh), 5px 0 0 0 var(--lh), 0 var(--clgap, .12em) 0 0 var(--lh); border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; }
-.cl.lh:not(.lh-t) { border-top-left-radius: 2px; border-top-right-radius: 2px; }
-.cl.lh-marker { --lh: var(--hl-marker); }
-.cl.lh-yellow { --lh: var(--hl-yellow); }
-.cl.lh-green { --lh: var(--hl-green); }
-.cl.lh-blue { --lh: var(--hl-blue); }
-.cl.lh-pink { --lh: var(--hl-pink); }
-.cl.lh-purple { --lh: var(--hl-purple); }
-[data-mode="prose"] .tg .cl.lh { box-shadow: none; border-radius: 3px; padding: .06em 0; }
+/* Line highlights: marker ink on the words of a whole clause (or several), one stroke that runs on from row to
+   row and is a little denser where the pen went down and came up (outside the letters, which keep their contrast). --k is how much of it is drawn. */
+.ink { padding: .09em .2em .11em; margin: 0 -.2em; border-radius: .32em .5em .4em .28em; -webkit-box-decoration-break: slice; box-decoration-break: slice;
+  background: linear-gradient(90deg, var(--lhe), var(--lh) .3em, var(--lh) calc(100% - .3em), var(--lhe)) no-repeat 0 0 / var(--k, 100%) 100%; }
+.ink.go { transition: background-size .28s var(--ease); }
+.cl.lh-marker { --lh: var(--hl-marker); --lhe: color-mix(in srgb, var(--accent) 36%, transparent); }
+.cl.lh-yellow { --lh: var(--hl-yellow); --lhe: rgba(var(--hl-y), var(--hl-e)); }
+.cl.lh-green { --lh: var(--hl-green); --lhe: rgba(var(--hl-g), var(--hl-e)); }
+.cl.lh-blue { --lh: var(--hl-blue); --lhe: rgba(var(--hl-b), var(--hl-e)); }
+.cl.lh-pink { --lh: var(--hl-pink); --lhe: rgba(var(--hl-p), var(--hl-e)); }
+.cl.lh-purple { --lh: var(--hl-purple); --lhe: rgba(var(--hl-v), var(--hl-e)); }
+mark.hl { transition: background-color var(--dur-2); }
+.cl.wipe mark.hl:not(.hl-none) { background: transparent; }
+
+/* ---------- Your place ----------
+   One per book. A ribbon hangs from the top of the screen down the right margin and ends at the saved line.
+   Past that line the ribbon's end stays under the clock: tap it to go back. */
+#ribbon { position: fixed; z-index: 21; top: 0; left: 0; width: var(--rw, 12px); height: calc(var(--app-h) + 60px); pointer-events: none; opacity: 0; transition: opacity var(--dur-2); }
+#ribbon.on { opacity: 1; }
+#ribbon.drop { transition: transform .55s cubic-bezier(.3, 1.4, .5, 1), opacity var(--dur-1); }
+#ribbon i { position: absolute; inset: 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 8px), 0 100%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 66%, #000) 0, color-mix(in srgb, var(--accent) 94%, #000) 22%, color-mix(in srgb, var(--accent) 86%, #fff) 46%, var(--accent) 62%, color-mix(in srgb, var(--accent) 62%, #000) 100%);
+  -webkit-mask: linear-gradient(0deg, #000 70px, rgba(0,0,0,.42) 230px); mask: linear-gradient(0deg, #000 70px, rgba(0,0,0,.42) 230px); }
+#ribbonTap { position: fixed; z-index: 19; top: calc(var(--top-h) - 50px); right: 0; width: var(--tap); height: 64px; }
+/* A thread from the ribbon underlines the saved line's words, row by row (drawn by layThread in js/app.js). */
+#book { position: relative; }
+#thread { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+#thread i { position: absolute; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 88%, transparent); transform-origin: 100% 50%; }
+#thread.new i { animation: thread .4s calc(.3s + var(--n) * .14s) var(--ease) backwards; }
+@keyframes thread { from { transform: scaleX(0); } }
 /* Jump pulse */
 .cl.pulse { animation: pulse 1.8s var(--ease); }
 blockquote.rail-pulse { animation: rail 1.8s var(--ease); }
 @keyframes pulse { 0%, 30% { background: var(--pulse); } 100% { background: transparent; } }
 @keyframes rail { 0%, 35% { border-left-color: var(--accent); } }
-.cl.lh.pulse { animation: pulseLine 1.8s var(--ease); }
-@keyframes pulseLine { 0%, 30% { background: var(--pulse); } 100% { background: var(--lh); } }
 
 /* Handles that stretch a line highlight: a knob above its first row and below its last, one clause per step. */
 #lhandles { position: fixed; z-index: 23; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
@@ -623,6 +638,7 @@ body.dragging #dropzone { display: grid; }
   #top, #pill, .sheet, #toast, .sw, .sw::after, #sbar::before { transition: none; }
   #toast { transform: translate(-50%, -100%); }
   .cl.pulse, blockquote.rail-pulse { animation-duration: .01s; }
+  .ink.go, #ribbon.drop { transition: none; } #thread.new i { animation: none; }
 }
 /* Room after the last chapter so its final heading can scroll up to the reading line. */
 #book::after { content: ""; display: block; height: calc(var(--app-h) * .45); }

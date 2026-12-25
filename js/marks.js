@@ -3,8 +3,8 @@
  * An annotation is anchored by clause index and character offset at each end, with the quoted text
  * kept as a check:
  *   { id, s: { i, o }, e: { i, o }, text, c: 'marker' | 'yellow' | ... | null (a note without colour), note, t, line? }
- * `line: true` is a line highlight: whole clauses (o = 0 up to the end of the last clause), painted as a
- * tint on the rows themselves (class lh on the .cl) instead of marks around the words.
+ * `line: true` is a line highlight: whole clauses (o = 0 up to the end of the last clause), painted as one
+ * stroke of ink per clause (class lh on the .cl, and a span.ink around its text) instead of marks.
  * Offsets count the clause's own text and leave out paragraph numbers (.pn) and note markers (.nm), so
  * they don't depend on reading mode, font or size, and survive every re-render of the same book.
  * The DOM parts run in the browser; toMarkdown is pure (tested in Node).
@@ -173,7 +173,18 @@
     b.setAttribute('aria-label', 'Note: ' + norm(a.note).slice(0, 80));
     if (last) last.after(b); else cl.appendChild(b);
   }
+  // The ink of a line highlight: one span around the clause's text (its paragraph number stays outside), so
+  // the stroke runs on from row to row. --k is how much of it is drawn (the reader sets it during a swipe).
+  const inkOf = (cl) => Array.from(cl.children).find((n) => n.classList.contains('ink')) || null;
+  function inkOn(cl) {
+    let w = inkOf(cl); if (w) return w;
+    w = cl.ownerDocument.createElement('span'); w.className = 'ink';
+    w.append(...Array.from(cl.childNodes).filter((n) => !(n.nodeType === 1 && n.classList.contains('pn'))));
+    cl.appendChild(w);
+    return w;
+  }
   function clearLine(cl) {
+    const w = inkOf(cl); if (w) w.replaceWith(...w.childNodes);
     for (const k of Array.from(cl.classList)) if (k === 'lh' || k.startsWith('lh-')) cl.classList.remove(k);
     delete cl.dataset.lh;
   }
@@ -182,6 +193,7 @@
     if (i === a.s.i) cl.classList.add('lh-t');
     if (i === a.e.i) cl.classList.add('lh-b');
     cl.dataset.lh = a.id;
+    inkOn(cl);
   }
   function clear(cl) {
     clearLine(cl);
@@ -220,7 +232,9 @@
     return moved;
   }
   const span = (a) => { const out = []; if (a && a.s && a.e) for (let i = a.s.i; i <= a.e.i; i++) out.push(i); return out; };
-  const rects = (doc, id) => Array.from(doc.querySelectorAll(`mark.hl[data-h="${id}"], .cl[data-lh="${id}"]`)).flatMap((m) => Array.from(m.getClientRects()));
+  // What is left of the clauses si..ei once from..to are wiped off: none, one or two [start, end] runs.
+  const cut = (si, ei, from, to) => [[si, Math.min(ei, from - 1)], [Math.max(si, to + 1), ei]].filter(([x, y]) => x <= y);
+  const rects = (doc, id) => Array.from(doc.querySelectorAll(`mark.hl[data-h="${id}"], .cl[data-lh="${id}"] > .ink`)).flatMap((m) => Array.from(m.getClientRects()));
 
   /* ---- Markdown export (pure) ----
      groups: [{ chapter, items: [{ kind: 'highlight' | 'note' | 'pin', text, note, color, sec }] }] */
@@ -240,7 +254,7 @@
     return L.join('\n') + '\n';
   }
 
-  const api = { COLORS, colorName, defaultName, setNames, isCustom, NOTE_SVG, clauseText, rangeToAnchor, quote, locate, paint, span, rects, toMarkdown, fold, findQuote, findClause, remap };
+  const api = { COLORS, colorName, defaultName, setNames, isCustom, NOTE_SVG, clauseText, rangeToAnchor, quote, locate, paint, inkOn, cut, span, rects, toMarkdown, fold, findQuote, findClause, remap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else (root.CS = root.CS || {}), (root.CS.marks = api);
 })(typeof self !== 'undefined' ? self : this);

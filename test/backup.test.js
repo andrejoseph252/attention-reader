@@ -26,5 +26,5 @@ test('damaged or unsafe parts are left out', () => {
 });
 test('restoring clears only what belongs to the restored books', () => {
   const d = B.read(B.pack(recs, vals, 1));
-  assert.deepStrictEqual(B.stale(d, ['cs:hl:b1x', 'cs:review:b1x', 'cs:hl:other', 'cs:settings', 'cs:colsort']), ['cs:hl:b1x', 'cs:review:b1x']);
+  assert.deepStrictEqual(B.stale(d, ['cs:hl:b1x', 'cs:place:b1x', 'cs:review:b1x', 'cs:hl:other', 'cs:settings', 'cs:colsort']), ['cs:hl:b1x', 'cs:place:b1x', 'cs:review:b1x']);
 });
