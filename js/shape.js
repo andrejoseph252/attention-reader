@@ -145,7 +145,8 @@
     const T = grammar.parse(bare); if (!T.length) return [{ d: 0, t: s }];
     for (const x of T) { x.end = map[x.at + x.t.length - 1] + 1; x.at = map[x.at]; }
     for (const x of T) while (x.at > 0 && /[_*]/.test(s[x.at - 1]) && (x.at === 1 || /[\s("“‘]/.test(s[x.at - 2]))) x.at--;
-    const C = clause.cuts(T, opt), B = bold(T, s), out = [];
+    // a book is laid out by what was learned from shaped books (js/breaks.js), anything else by the rules (js/clause.js)
+    const B = bold(T, s), out = [], C = opt.book && clause.learned ? clause.learned(T) : clause.cuts(T, opt);
     C.forEach((c, i) => {
       const a = i ? T[c.at].at : 0, b = i + 1 < C.length ? T[C[i + 1].at].at : s.length;
       let l = '', o = a; for (const [x, y] of B) if (x >= a && y <= b) { l += s.slice(o, x) + '**' + s.slice(x, y) + '**'; o = y; }
@@ -166,18 +167,23 @@
   const words = (t) => t.replace(/(?<!\\)\*/g, '').replace(/\\(?=[-+>#.)])/g, '').replace(/\s+/g, '');
 
   // Stories and talk have short sentences.
-  const isClose = (bl) => { const all = bl.filter((b) => b.type === 'p').flatMap((b) => sentences(b.text)); return all.length > 0 && all.reduce((n, s) => n + s.split(' ').length, 0) / all.length <= 24; };
-  // A long text in pieces, cut at headings, to be shaped side by side; close is settled for the whole.
+  // Articles name their sources ("(Smith 1999)", "[12]"). What is neither a story nor an article is a book.
+  const kind = (bl) => {
+    const ps = bl.filter((b) => b.type === 'p').map((b) => b.text), all = ps.flatMap((t) => sentences(t)), n = all.reduce((k, s) => k + s.split(' ').length, 0), each = all.length ? n / all.length : 99;
+    const cited = ps.reduce((k, t) => k + (t.match(/\([^()]{0,80}\b(?:1[5-9]|20)\d\d[a-z]?\b[^()]{0,60}\)|\[\d{1,3}(?:[,–-] ?\d{1,3})*\]/g) || []).length, 0);
+    return { close: each <= 24, book: each > 17 && cited * 1000 < n * 2 };
+  };
+  // A long text in pieces, cut at headings, to be shaped side by side; how it is laid out is settled for the whole.
   function pieces(text, size) {
     const out = ['']; let code = false;
     for (const l of clean(text).split('\n')) { if (/^```/.test(l)) code = !code; if (!code && /^#{1,3} /.test(l) && out[out.length - 1].length > size) out.push(''); out[out.length - 1] += l + '\n'; }
-    return { close: isClose(blocks(text)), list: out };
+    return { how: kind(blocks(text)), list: out };
   }
-  // close: whether to lay it out as a story; worked out from the text if not given
-  function* steps(text, grammar, clause, asClose) {
+  // how: { close, book }, worked out from the text if not given
+  function* steps(text, grammar, clause, how) {
     const bl = blocks(text);
     // Stories and talk (short sentences) keep each paragraph together, and "and…" steps in; essays get a gap after every sentence.
-    const close = asClose == null ? isClose(bl) : asClose;
+    const { close, book } = how || kind(bl);
     const out = [], total = bl.reduce((n, b) => n + (b.text || '').length, 1); let done = 0, kept = 0, pv = '';
     for (const b of bl) {
       if (b.type === 'h') out.push('#'.repeat(b.level) + ' ' + b.text, '');
@@ -188,7 +194,7 @@
         if (b.type === 'li' && pv === 'li' && out[out.length - 1] === '') out.pop();
         const short = b.type === 'li' && b.text.split(' ').length < 14;
         (short ? [b.text] : sentences(b.text)).forEach((s, q) => {
-          let ls; try { ls = short ? [{ d: 0, t: s }] : lines(s, grammar, clause, { close }); } catch { ls = [{ d: 0, t: s }]; }
+          let ls; try { ls = short ? [{ d: 0, t: s }] : lines(s, grammar, clause, { close, book }); } catch { ls = [{ d: 0, t: s }]; }
           let md = ls.map((l) => (l.d ? '>'.repeat(l.d) + ' ' : '') + l.t);
           if (words(ls.map((l) => l.t).join('')) !== words(s)) { md = [s]; kept++; }
           if (!/^>/.test(md[0])) md[0] = b.type === 'li' && !q ? b.pad + '- ' + md[0] : safe(md[0]);
@@ -200,7 +206,7 @@
     }
     return { md: out.join('\n').trim() + '\n', kept };
   }
-  function run(text, grammar, clause, tell, close) { const it = steps(text, grammar, clause, close); for (;;) { const r = it.next(); if (r.done) return r.value; if (tell) tell(r.value.done); } }
+  function run(text, grammar, clause, tell, how) { const it = steps(text, grammar, clause, how); for (;;) { const r = it.next(); if (r.done) return r.value; if (tell) tell(r.value.done); } }
   const api = { isEnglish, blocks, sentences, run, steps, pieces, isShaped, clean, words };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else (root.CS = root.CS || {}).shape = api;
 })(typeof self !== 'undefined' ? self : this);
