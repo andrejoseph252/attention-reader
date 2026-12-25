@@ -1956,7 +1956,7 @@
     // The last book of all leans on its neighbour when there is room for it.
     const end = shelves[shelves.length - 1]; if (end && end.items.length > 1 && room - end.used > 38) end.items[end.items.length - 1].lean = true;
     el.innerHTML = shelves.map((s) => `<div class="bshelf" role="group" aria-label="Finished in ${s.year}"><div class="books">${s.items.map(spineHTML).join('')}</div>` +
-      `<div class="plank"><span>${s.year}</span><span>${s.n ? plural(s.n, 'book') : ''}</span></div></div>`).join('');
+      `<div class="plank">${s.n ? `<span>${s.year}</span><span>${plural(s.n, 'book')}</span>` : ''}</div></div>`).join('');
     paintPulled(true);
   }
   const spineEl = (id) => [...$('libFin').querySelectorAll('.spine')].find((e) => e.dataset.spine === id);
@@ -1983,7 +1983,7 @@
       const end = () => { paintPulled(); if (document.activeElement === document.body) spine.focus({ preventScroll: true }); };
       if (!tray || !tray.animate || reduceMotion()) { end(); return; }
       tray.style.overflow = 'hidden';
-      const a = tray.animate([{ height: tray.offsetHeight + 'px', opacity: 1 }, { height: 0, paddingTop: 0, paddingBottom: 0, opacity: 0 }], { duration: 240, easing: 'ease-in-out' });
+      const a = tray.animate([{ height: tray.offsetHeight + 'px', opacity: 1 }, { height: 0, marginTop: 0, paddingTop: 0, paddingBottom: 0, opacity: 0 }], { duration: 240, easing: 'ease-in-out' });
       a.onfinish = a.oncancel = () => { if (!pulled && tray.isConnected) end(); };
       return;
     }

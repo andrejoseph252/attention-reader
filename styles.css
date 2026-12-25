@@ -1143,16 +1143,18 @@ body.dragging #dropzone { display: grid; }
 .cc-n button span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-n svg { width: 18px; height: 18px; flex: none; }
 
-/* ---------- The finished shelf: spines, the shelf edge, and the tray with the pulled-out book ---------- */
-#bookcase { margin: 0 calc(-1 * var(--gutter)); --edge: linear-gradient(180deg, #4a4549 0, #343036 1.5px, #29262b 60%, #1e1c20 100%); --edge-ink: #a8a29f; --edge-sh: #000; --back: rgba(255,240,220,.075); }
-[data-skin="sepia"] #bookcase { --edge: linear-gradient(180deg, #fffaf0 0, #e3d5bd 1.5px, #d8c8ac 60%, #c4b192 100%); --edge-ink: #55472f; --edge-sh: rgba(70,45,10,.4); --back: rgba(90,60,20,.10); }
-[data-skin="day"] #bookcase { --edge: linear-gradient(180deg, #fff 0, #e8e8e4 1.5px, #dcdcd7 60%, #c9c9c3 100%); --edge-ink: #55554f; --edge-sh: rgba(0,0,0,.3); --back: rgba(0,0,0,.06); }
-.bshelf { position: relative; }
-.bshelf + .bshelf, .tray + .bshelf { margin-top: 26px; }
-.bshelf::before { content: ""; position: absolute; inset: -14px 0 0; pointer-events: none; background: radial-gradient(75% 90% at 50% 100%, var(--back), transparent 100%); }
-.books { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 262px; padding: 0 var(--gutter); }
-.plank { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; height: 26px; padding: 0 calc(var(--gutter) + 2px); background: var(--edge); box-shadow: 0 12px 18px -6px var(--edge-sh); }
-.plank span { font: var(--fw-med) var(--fz-micro)/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--edge-ink); font-variant-numeric: tabular-nums; }
+/* ---------- The finished shelf: spines, the glossy shelf, and the tray with the pulled-out book ---------- */
+#bookcase { margin: 0 calc(-1 * var(--gutter)); --edge: rgba(255,255,255,.28); --back: rgba(255,255,255,.05); --gloss: .55; }
+[data-skin="sepia"] #bookcase { --edge: rgba(70,45,10,.32); --back: rgba(90,60,20,.07); --gloss: .42; }
+[data-skin="day"] #bookcase { --edge: rgba(0,0,0,.24); --back: rgba(0,0,0,.045); --gloss: .38; }
+.bshelf { position: relative; background: radial-gradient(70% 40% at 50% 60%, var(--back), transparent); }
+.bshelf + .bshelf, .tray + .bshelf { margin-top: 22px; }
+/* The shelf is a polished surface: a fine line where the books stand, and their reflection fading out below it. */
+.books { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 262px; padding: 0 var(--gutter); -webkit-box-reflect: below 0 linear-gradient(transparent 76%, rgba(0,0,0,calc(var(--gloss) * .22)) 86%, rgba(0,0,0,var(--gloss))); }
+.books::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--edge) 12%, var(--edge) 88%, transparent); }
+.plank { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: baseline; padding: 62px var(--gutter) 0; font: var(--fw-semi) var(--fz-l)/1 var(--ui); letter-spacing: -.01em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.plank span + span { font-weight: 400; font-size: var(--fz-b); color: var(--ink-3); }
+.plank:empty { height: 44px; padding: 0; }
 .spine { position: relative; flex: none; height: var(--h); border-radius: 3px 3px 0 0; overflow: hidden; background: var(--c); color: var(--on); transition: transform .18s var(--ease); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .spine::after { content: ""; position: absolute; inset: 0 0 -1px; border-radius: inherit; pointer-events: none;
   background: linear-gradient(90deg, rgba(0,0,0,.22) 0, rgba(255,255,255,.18) 7%, rgba(255,255,255,.05) 24%, rgba(0,0,0,0) 60%, rgba(0,0,0,.24) 100%), linear-gradient(0deg, rgba(0,0,0,.34) 0, transparent 9px), linear-gradient(180deg, rgba(255,255,255,.28) 0, transparent 1.5px); }
@@ -1175,8 +1177,8 @@ body.dragging #dropzone { display: grid; }
 .spine.out > *, .spine.out::after { visibility: hidden; }
 .spine.back { animation: sp-back .34s var(--ease); }
 @keyframes sp-back { from { transform: translateY(26px); opacity: 0; } }
-.tray { display: flex; gap: 18px; padding: 30px var(--gutter) 24px; background: linear-gradient(180deg, rgba(0,0,0,.35), transparent 26px), linear-gradient(180deg, color-mix(in srgb, var(--c) 24%, var(--panel)), var(--panel)); animation: tray-in .42s var(--ease); }
-[data-skin="sepia"] .tray, [data-skin="day"] .tray { background: linear-gradient(180deg, rgba(0,0,0,.12), transparent 22px), linear-gradient(180deg, color-mix(in srgb, var(--c) 26%, var(--panel)), var(--panel)); }
+.tray { display: flex; gap: 18px; margin-top: 14px; padding: 26px var(--gutter) 24px; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 24%, var(--panel)), var(--panel)); animation: tray-in .42s var(--ease); }
+[data-skin="sepia"] .tray, [data-skin="day"] .tray { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 26%, var(--panel)), var(--panel)); }
 .tray-c { flex: none; width: calc(50% - 8px); max-width: 220px; cursor: pointer; animation: tray-pull .46s var(--ease); }
 .tray-c .cover { box-shadow: 0 2px 3px rgba(0,0,0,.35), 0 20px 34px -10px rgba(0,0,0,.75); }
 .tray.still, .tray.still .tray-c { animation: none; }
