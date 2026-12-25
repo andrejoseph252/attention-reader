@@ -1472,23 +1472,15 @@
       .catch((err) => toast('Could not add: ' + err.message));
   }
   /* ---- Covers ---- */
-  // A book without an uploaded image gets a generated cover: one of seven recipes (styles.css .cv-*), chosen from a
-  // hash of its title so it stays the same, with the author at the top, the title at the bottom and a footer.
+  // A book without an uploaded image gets one in the format of the drawn cover series (js/cover.js).
   // An uploaded cover is shown exactly as uploaded, with nothing drawn over it.
-  const RECIPES = ['amber', 'orb', 'rings', 'lilac', 'moss', 'cloud', 'mono'];
-  function recipeOf(title) { let h = 2166136261; for (const c of String(title || '')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return RECIPES[h % RECIPES.length]; }
   function coverHTML(b, cls) {
     if (b.cover) return `<div class="cover img ${cls || ''}"><img src="${b.cover}" alt="" decoding="sync" draggable="false"></div>`;
-    const t = String(b.title || 'Untitled'), longest = Math.max(...t.split(/\s+/).map((w) => w.length));
-    const size = t.length > 34 || longest > 11 ? ' xs' : t.length > 16 || longest > 8 ? ' s' : '';
-    const n = b.chapters || 0;
-    return `<div class="cover gen cv-${recipeOf(t)} ${cls || ''}"><div class="bg"></div><div class="g">` +
-      `<div class="gk">${esc(b.author || 'Codeshape')}</div><div class="gt g-title${size}">${esc(t)}</div>` +
-      `<div class="gf"><span>${esc(b.part || (n ? `${n} ch.` : ''))}</span><span>${b.words ? Math.max(1, Math.round(b.words / 1000)) + 'k' : ''}</span></div></div></div>`;
+    return CS.cover.html(b, cls);
   }
   // The glow behind a large cover: two colours taken from it, drawn as plain gradients (--g1, --g2 on `el`). Not a
   // blurred copy of the cover: iPhones clip a live blur to hard edges, and pale covers turned it grey.
-  const GLOWS = { amber: ['255,140,50', '170,50,10'], orb: ['60,95,240', '95,135,255'], rings: ['226,72,28', '190,120,60'], lilac: ['140,110,250', '85,55,200'], moss: ['70,190,120', '25,95,65'], cloud: ['110,135,185', '70,95,150'], mono: ['200,145,75', '105,90,70'] };
+  const GLOW = ['200,145,75', '105,90,70']; // when a picture can't be read
   const glowCache = new Map();
   function imgGlow(img) {
     const w = 16, h = 24, c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -1510,10 +1502,11 @@
   function paintGlow(el, cover) {
     if (!el || !cover) return;
     const set = (c) => { el.style.setProperty('--g1', c[0]); el.style.setProperty('--g2', c[1]); };
+    if (cover.dataset.glow) { set(cover.dataset.glow.split('|')); return; }
     const img = cover.querySelector('img');
-    if (!img) { set(GLOWS[RECIPES.find((r) => cover.classList.contains('cv-' + r))] || GLOWS.mono); return; }
+    if (!img) { set(GLOW); return; }
     if (glowCache.has(img.src)) { set(glowCache.get(img.src)); return; }
-    const go = () => { try { const c = imgGlow(img); glowCache.clear(); glowCache.set(img.src, c); set(c); } catch (e) { set(GLOWS.mono); } };
+    const go = () => { try { const c = imgGlow(img); glowCache.clear(); glowCache.set(img.src, c); set(c); } catch (e) { set(GLOW); } };
     if (img.complete && img.naturalWidth) go(); else img.addEventListener('load', go, { once: true });
   }
   // Square-ish photos and screenshots are centre-cropped to a 2:3 cover and scaled down (kept small in storage).
@@ -1906,7 +1899,9 @@
   const topicsIn = (b) => (Array.isArray(b.topics) ? b.topics.filter((t) => typeof t === 'string' && t) : []);
   const isRead = (b) => isFin(b.id) || progressOf(b) >= 0.98;
   const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
-  const colCover = (c, arts, cls) => coverHTML({ title: c.title, cover: c.cover, author: 'Collection', part: plural(arts.length, 'article'), words: arts.reduce((n, b) => n + (b.words || 0), 0) }, cls);
+  // What a collection's picture goes by: the names and openings of the articles that were added first.
+  const aboutCol = (arts) => arts.slice().sort((a, b) => (a.added || 0) - (b.added || 0)).slice(0, 5).map((b) => b.title + ' ' + (b.md || '').slice(0, 8000)).join(' ');
+  const colCover = (c, arts, cls) => coverHTML({ title: c.title, cover: c.cover, author: 'Collection', part: plural(arts.length, 'article'), words: arts.reduce((n, b) => n + (b.words || 0), 0), about: aboutCol(arts) }, cls);
   // The Continue card: an article without its own cover wears its collection's.
   const heroCover = (b, cls) => { const c = !b.cover && colOf(b.col); return c ? colCover(c, artsOf(c.id), cls) : coverHTML(b, cls); };
   function colTile(c, arts, cur) {
