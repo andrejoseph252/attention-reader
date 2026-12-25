@@ -1395,10 +1395,33 @@
     if (list.length > 1) { askHowToAdd(list); return; }
     addBooks(list);
   }
-  const readIn = (list) => Promise.all(list.map((f) => f.text().then((t) => addMarkdown(t, f.name))));
+  /* ---- Shaping: plain English text becomes Codeshape on the device (js/shape.js, in a worker). Shaped text passes through. ---- */
+  let shaper = null, shapeN = 0;
+  const wantsShape = (t) => !CS.shape.isShaped(t) && CS.shape.isEnglish(t);
+  function shapeText(text, tell) {
+    return new Promise((ok, no) => {
+      if (!shaper) shaper = new Worker('js/shape-worker.js');
+      const w = shaper, id = ++shapeN;
+      const end = (fn, v) => { w.removeEventListener('message', on); w.removeEventListener('error', bad); fn(v); };
+      const on = ({ data: d }) => { if (d.id !== id) return; if (d.md != null) end(ok, d.md); else if (d.error) end(no, new Error(d.error)); else if (tell) tell(d.done); };
+      const bad = () => { shaper = null; w.terminate(); end(no, new Error('the shaper stopped')); };
+      w.addEventListener('message', on); w.addEventListener('error', bad);
+      w.postMessage({ id, text });
+    });
+  }
+  // One text, ready to add. If shaping fails the text is still added, as it was.
+  const ready = (t, name) => {
+    if (!wantsShape(t)) return Promise.resolve(t);
+    toast('Shaping…', '', null, 600000);
+    return shapeText(t, (d) => toast(`Shaping${name ? ' ' + name : ''}… ${Math.round(d * 100)}%`, '', null, 600000)).catch(() => { shapeFailed = true; return t; });
+  };
+  let shapeFailed = false;
+  const addedMsg = (msg) => { const f = shapeFailed; shapeFailed = false; return f ? msg + ', but it could not be shaped' : msg; };
+  // One after another: the texts share one worker.
+  const readIn = (list) => list.reduce((p, f, i) => p.then((recs) => f.text().then((t) => ready(t, list.length > 1 ? `${i + 1} of ${list.length}` : '')).then((md) => addMarkdown(md, f.name)).then((r) => recs.concat(r))), Promise.resolve([]));
   function addBooks(list) {
     readIn(list)
-      .then((recs) => { toast(`Added ${recs.length} book${recs.length === 1 ? '' : 's'}`); closeSheet(); openBook(recs[0]); })
+      .then((recs) => { toast(addedMsg(`Added ${recs.length} book${recs.length === 1 ? '' : 's'}`)); closeSheet(); openBook(recs[0]); })
       .catch((err) => toast('Could not add: ' + err.message));
   }
   /* ---- Covers ---- */
@@ -1993,7 +2016,7 @@
   }
   function addToCol(list, id) {
     return readIn(list).then((recs) => Promise.all(recs.map((r) => updateBook(r.id, (b) => { if (b.col !== id) delete b.topics; b.col = id; if (!b.rename) { const t = articleTitle(b); if (t) b.title = b.rename = t; } })))
-      .then(() => { showCol(id); toast(`Added ${plural(recs.length, 'article')}`); }))
+      .then(() => { showCol(id); toast(addedMsg(`Added ${plural(recs.length, 'article')}`)); }))
       .catch((err) => toast('Could not add: ' + err.message));
   }
   function askHowToAdd(list) {
@@ -2180,7 +2203,7 @@
     const list = Array.from(files || []).filter((f) => /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
     if (!list.length) { toast('No .md files found'); return Promise.resolve(); }
-    return Promise.all([CS.books.get(id), Promise.all(list.map((f) => f.text()))]).then(([b, texts]) => {
+    return list.reduce((p, f) => p.then((a) => f.text().then((t) => ready(t)).then((t) => a.concat(t))), Promise.resolve([])).then((texts) => Promise.all([CS.books.get(id), texts])).then(([b, texts]) => {
       if (!b) return;
       const before = b.md;
       let md = normText(b.md).replace(/\s+$/, ''), added = 0, skipped = 0;
@@ -2305,9 +2328,21 @@
   $('btnPasteAdd').onclick = () => {
     const md = $('pasteText').value;
     if (!md.trim()) return;
-    const hasTitle = /^---[\s\S]*?\ntitle\s*:/.test(md) || /^#\s/m.test(md);
-    addMarkdown(md, hasTitle ? '' : 'Pasted ' + new Date().toLocaleDateString()).then((r) => { $('pasteText').value = ''; $('pasteBox').hidden = true; closeSheet(); openBook(r); toast('Added to library'); });
+    const add = (t) => addMarkdown(t, /^---[\s\S]*?\ntitle\s*:/.test(t) || /^#\s/m.test(t) ? '' : 'Pasted ' + new Date().toLocaleDateString());
+    $('btnPasteAdd').disabled = true;
+    ready(md).then((t) => add(t).then((r) => {
+      $('pasteText').value = ''; $('pasteBox').hidden = true; closeSheet(); openBook(r);
+      if (t === md) toast(addedMsg('Added to library'));
+      else toast('Shaped and added', 'Keep plain', () => add(md).then((q) => CS.books.del(r.id).then(() => openBook(q))), 6000);
+    })).catch((err) => toast('Could not add: ' + err.message)).then(() => { $('btnPasteAdd').disabled = false; });
   };
+  // Copied from a web page: its headings and lists come along.
+  $('pasteText').addEventListener('paste', (e) => {
+    const html = e.clipboardData && e.clipboardData.getData('text/html');
+    if (!html || !CS.paste.structured(html) || CS.shape.isShaped(e.clipboardData.getData('text/plain'))) return;
+    const t = CS.paste.fromHTML(html); if (!t.trim()) return;
+    e.preventDefault(); const b = $('pasteText'); b.setRangeText(t, b.selectionStart, b.selectionEnd, 'end');
+  });
 
   // Drag and drop (desktop / iPad)
   let dragDepth = 0;

@@ -4,6 +4,6 @@
   "type": "commonjs",
   "scripts": {
     "sample": "node tools/build-sample.js",
-    "test": "node tools/build-sample.js --check && node --test test/parser.test.js test/marks.test.js test/mdedit.test.js test/review.test.js test/backup.test.js"
+    "test": "node tools/build-sample.js --check && node --test test/parser.test.js test/marks.test.js test/mdedit.test.js test/review.test.js test/backup.test.js test/shape.test.js"
   }
 }
