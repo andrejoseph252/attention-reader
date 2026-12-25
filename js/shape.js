@@ -46,6 +46,8 @@
       if (front) { keep(l); if (at && l === '---') { front = false; paras[paras.length - 1].on = false; } return; }
       if (/^\s*(```|~~~)/.test(l)) { keep(l); raw = !raw; if (!raw) paras[paras.length - 1].on = false; return; }
       if (raw || /^\s*\|.*\|/.test(l)) { keep(l); return; }
+      // lines that end in a backslash are verse: they stay lines
+      if (/\\$/.test(l) || cur.verse) { if (!cur.verse) flush(); if (!l.trim()) { flush(); return; } cur.push(l.replace(/\\$/, '').trim()); cur.verse = /\\$/.test(l); if (!cur.verse) { cur.lines = true; paras.push(cur); cur = []; } return; }
       if (paras.length && paras[paras.length - 1].raw) paras[paras.length - 1].on = false;
       if (cur.length && /\p{L}{2}-$/u.test(cur[cur.length - 1]) && /^\s*\p{Ll}/u.test(l)) { cur.push(l); return; }
       if (!l.trim()) { flush(); return; }
@@ -66,6 +68,7 @@
     for (let i = 0; i < P.length; i++) {
       const p = P[i], raw = paras[i];
       if (raw.raw) { out.push({ type: 'raw', text: raw.join('\n') }); continue; }
+      if (raw.lines) { out.push({ type: 'v', lines: raw.slice(), text: p }); continue; }
       // the opening line, short and with no full stop, is the title
       if (!out.some((b) => b.type !== 'raw') && P.length > 2 && p.length < 90 && !TERM.test(p) && !/^#|^\d|^[-*•]/.test(p) && /^["“‘]?[\p{Lu}\d]/u.test(p) && !/^#\s/m.test(text) && P.slice(1).some((x) => x.length > 120)) { out.push({ type: 'h', level: 1, text: p }); continue; }
       const numbered = (x) => x && /^\s*(\d+(\.\d+)*[.)]?|[-*•])\s+\S/.test(x) && x.length < 110 && !/[.;]$/.test(x);
@@ -148,11 +151,19 @@
       let l = '', o = a; for (const [x, y] of B) if (x >= a && y <= b) { l += s.slice(o, x) + '**' + s.slice(x, y) + '**'; o = y; }
       out.push({ d: c.d, t: (l + s.slice(o, b)).trim() });
     });
-    return out;
+    if (/(^|[^\w*\\])\*[^*\s][^*]*\*(?!\w)/.test(s.replace(/\*\*/g, ''))) {
+      let on = false;
+      for (const l of out) {
+        const was = on, t = l.t.replace(/\\\*/g, '  ').replace(/\*\*/g, '##'); let lead = false;
+        for (let i = 0; i < t.length; i++) if (t[i] === '*') { if (!on && !/\w/.test(t[i - 1] || ' ') && /[^\s*]/.test(t[i + 1] || ' ')) on = true; else if (on && !/\w/.test(t[i + 1] || ' ')) { on = false; if (!i) lead = true; } }
+        if (was) l.t = lead ? l.t.slice(1).trim() : '*' + l.t; if (on) l.t += '*';
+      }
+    }
+    return out.filter((l) => l.t);
   }
   // The text as Markdown must show it: what would otherwise read as a mark is escaped.
   const safe = (t) => t.replace(/^(\d+)([.)])(?=\s)/, '$1\\$2').replace(/^([-+>#])(?=\s)/, '\\$1');
-  const words = (t) => t.replace(/\*\*/g, '').replace(/\\(?=[-+>#.)])/g, '').replace(/\s+/g, '');
+  const words = (t) => t.replace(/(?<!\\)\*/g, '').replace(/\\(?=[-+>#.)])/g, '').replace(/\s+/g, '');
 
   // Stories and talk have short sentences.
   const isClose = (bl) => { const all = bl.filter((b) => b.type === 'p').flatMap((b) => sentences(b.text)); return all.length > 0 && all.reduce((n, s) => n + s.split(' ').length, 0) / all.length <= 24; };
@@ -172,6 +183,7 @@
       if (b.type === 'h') out.push('#'.repeat(b.level) + ' ' + b.text, '');
       else if (b.type === 'raw') out.push(b.text, '');
       else if (b.type === 'hr') out.push('---', '');
+      else if (b.type === 'v') out.push(...b.lines.map(safe), '');
       else {
         if (b.type === 'li' && pv === 'li' && out[out.length - 1] === '') out.pop();
         const short = b.type === 'li' && b.text.split(' ').length < 14;

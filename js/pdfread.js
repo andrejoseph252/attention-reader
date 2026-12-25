@@ -3,7 +3,9 @@
 (function () {
   'use strict';
   let lib = null;
-  const load = () => (lib = lib || import('../vendor/pdf.min.mjs').then((m) => { m.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href; return m; }).catch((e) => { lib = null; throw new Error('the PDF reader could not load, try again online'); }));
+  // On the very first visit the offline helper (sw.js) is not in charge yet and would miss these two files.
+  const keepOffline = () => { if (window.caches) caches.open('codeshape').then((c) => Promise.all(['vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs'].map((u) => c.match(u).then((hit) => hit || c.add(u))))).catch(() => {}); };
+  const load = () => (lib = lib || import('../vendor/pdf.min.mjs').then((m) => { m.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href; keepOffline(); return m; }).catch((e) => { lib = null; throw new Error('the PDF reader could not load, try again online'); }));
   // tell(done): 0 to 1. Resolves { info, outline, pages }.
   async function open(file, tell) {
     const m = await load(), task = m.getDocument({ data: new Uint8Array(await file.arrayBuffer()), verbosity: 0, disableFontFace: true, fontExtraProperties: true });
