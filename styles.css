@@ -168,11 +168,14 @@ html.standalone:is([data-skin="sepia"], [data-skin="day"]) #sbar::after { height
 body::after { content: ""; position: fixed; left: 0; right: 0; top: calc(var(--app-h) - var(--bar-b) - 112px); z-index: 19; height: calc(var(--bar-b) + 112px + 120px); pointer-events: none;
   background: linear-gradient(180deg, transparent 0, color-mix(in srgb, var(--bg) 72%, transparent) 34px, color-mix(in srgb, var(--bg) 96%, transparent) 62px, var(--bg) 92px); transition: opacity .3s; }
 .chrome-hidden::after { opacity: 0; }
-/* Five equal buttons, icons only. */
+/* Five buttons, icons only. */
 #pill button { flex: 1; min-width: 0; height: 46px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--dim); transition: background-color var(--dur-1), color var(--dur-1); }
 #pill button svg { width: 23px; height: 23px; stroke-width: 1.6; }
 #pill button:active, #pill button.on { background: var(--raise); color: var(--ink); }
 #pill .aa { height: 22px; font: var(--fw-semi) 18px/22px var(--ui); letter-spacing: -.03em; }
+/* Library leaves the book, the others act on it: a hairline between them. */
+#pill #btnLib { position: relative; margin-right: 9px; }
+#pill #btnLib::after { content: ""; position: absolute; right: -5px; top: 12px; bottom: 12px; width: 1px; background: var(--line2); pointer-events: none; }
 /* A line to go back to: the bookmark is filled in. */
 #pill #btnStop.has svg { color: var(--accent); fill: currentColor; }
 
@@ -371,7 +374,11 @@ blockquote.rail-pulse { animation: rail 1.8s var(--ease); }
   border: 4px solid transparent; border-width: 4px 0; background: var(--raise) padding-box; box-shadow: inset 0 0 0 .5px var(--line2); }
 .pbtn svg, .nbtn svg, .addbtn svg { width: 16px; height: 16px; stroke-width: 1.8; }
 .pbtn:active, .nbtn:active, .addbtn:active { opacity: .65; }
-.nbtn.save, .addbtn, .pbtn.accent { background: var(--accent) padding-box; color: var(--accent-ink); font-weight: var(--fw-semi); box-shadow: 0 6px 18px -4px color-mix(in srgb, var(--accent) 34%, transparent); }
+.nbtn.save, .nbtn.done, .addbtn, .pbtn.accent { background: var(--accent); color: var(--accent-ink); font-weight: var(--fw-semi); box-shadow: 0 6px 18px -4px color-mix(in srgb, var(--accent) 34%, transparent); }
+/* These glow, and a glow starts at the border's outer edge: a transparent border would show as a dark ring between
+   the two. So the button itself is 36px here, and ::after keeps the touch area at 44px. */
+.nbtn.save, .nbtn.done, .addbtn, .pbtn.accent { height: 36px; margin-block: 4px; border: 0; }
+.nbtn.save::after, .nbtn.done::after, .addbtn::after, .pbtn.accent::after { content: ""; position: absolute; inset: -4px 0; }
 
 /* ---------- Sheets ---------- */
 #scrim { position: fixed; top: 0; left: 0; right: 0; height: calc(var(--app-h) + 120px); z-index: 30; background: var(--scrim-c); opacity: 0; pointer-events: none; transition: opacity var(--dur-3) var(--ease); }
@@ -625,7 +632,7 @@ body.dragging #dropzone { display: grid; }
 .libhead h2 { font-size: 36px; letter-spacing: -.05em; line-height: 1; }
 .libhead .kick { margin-bottom: 9px; }
 .libsub { font: var(--fw-med) var(--fz-micro)/1.3 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); margin-top: 10px; font-variant-numeric: tabular-nums; }
-.addbtn { padding: 0 16px 0 12px; height: 48px; font-size: var(--fz-l); }
+.addbtn { padding: 0 16px 0 12px; height: 40px; font-size: var(--fz-l); }
 .addbtn svg { width: 18px; height: 18px; stroke-width: 2; }
 
 /* Covers: a 2:3 book with a spine, a soft gloss and a lifted shadow. Sized in cqw so a cover looks the same
@@ -864,7 +871,7 @@ body.dragging #dropzone { display: grid; }
 #noteColors button:first-child i { background: none !important; box-shadow: inset 0 0 0 1.5px var(--faint); position: relative; }
 #noteColors button:first-child i::after { content: ""; position: absolute; left: 50%; top: 4px; bottom: 4px; width: 1.5px; background: var(--faint); transform: rotate(45deg); }
 #noteColors button.on:first-child i { box-shadow: inset 0 0 0 1.5px var(--faint), 0 0 0 2.5px var(--panel), 0 0 0 4px var(--ink); }
-.nbtn.done { background: var(--accent) padding-box; color: var(--accent-ink); font-weight: var(--fw-semi); min-width: 76px; font-size: var(--fz-l); box-shadow: 0 6px 18px -4px color-mix(in srgb, var(--accent) 34%, transparent); }
+.nbtn.done { min-width: 76px; font-size: var(--fz-l); }
 @media (prefers-reduced-motion: reduce) { #notecard, #nscrim { transition: none; } }
 
 .nhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin: 0 0 var(--sp-3); min-height: 48px; }
@@ -1211,7 +1218,8 @@ body.dragging #dropzone { display: grid; }
 .in-col .libhl { flex: 1; display: flex; align-items: center; gap: 4px; }
 .in-col .libhead h2 { flex: 1; min-width: 0; font-size: var(--fz-l); line-height: 1.3; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transform: translateY(6px); }
 .in-col.scrolled .libhead h2, .in-col.searching .libhead h2 { opacity: 1; transform: none; transition: opacity var(--dur-2), transform var(--dur-2) var(--ease); }
-.in-col .addbtn { width: 44px; height: 44px; padding: 0; border: 4px solid transparent; box-shadow: none; }
+.in-col .addbtn { width: 36px; height: 36px; margin: 4px; padding: 0; box-shadow: none; }
+.in-col .addbtn::after { inset: -4px; }
 .in-col .addbtn span { display: none; }
 .colback { display: inline-flex; align-items: center; gap: 2px; flex: none; height: var(--tap); margin-left: -7px; padding-right: 8px; color: var(--ink); font-size: var(--fz-l); font-weight: var(--fw-med); }
 .colback svg { width: 22px; height: 22px; }
