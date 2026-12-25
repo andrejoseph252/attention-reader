@@ -30,9 +30,8 @@
   };
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const THEME_BG = { oled: '#000000', slate: '#0D1015', sepia: '#F3EDE2', day: '#F6F6F3' };
-  // Skins keep their saved values; these are the names shown. [value, name, page, ink, accent]
-  const THEMES = [['oled', 'Ink', '#000', '#EDE9E2', '#F4AE52'], ['slate', 'Dusk', '#0D1015', '#DCE2EC', '#8EB6FF'], ['sepia', 'Paper', '#F3EDE2', '#26211A', '#B5521D'], ['day', 'Day', '#F6F6F3', '#131313', '#2F55F4']];
-  const skinName = (v) => (THEMES.find((t) => t[0] === v) || THEMES[0])[1];
+  // Skins keep their saved values; these are the names shown. [value, name, page, ink]
+  const THEMES = [['oled', 'Ink', '#000', '#EDE9E2'], ['slate', 'Dusk', '#0D1015', '#DCE2EC'], ['sepia', 'Paper', '#F3EDE2', '#26211A'], ['day', 'Day', '#F6F6F3', '#131313']];
   // Each skin's own accent, and the named swatch it matches (left out of the list for that skin).
   const THEME_ACCENT = { oled: ['#F4AE52', 'amber'], slate: ['#8EB6FF', 'blue'], sepia: ['#B5521D', ''], day: ['#2F55F4', 'blue'] };
   const DARK = { oled: true, slate: true, sepia: false, day: false };
@@ -41,40 +40,40 @@
   const ACCENTS = [['amber', 'Amber', '#F5B041', '#874F06'], ['blue', 'Blue', '#6AAEFF', '#095EC8'], ['green', 'Green', '#4CCB98', '#1A7046'],
     ['rose', 'Rose', '#FF8AA6', '#B42952'], ['violet', 'Violet', '#B9A2FF', '#6B4BC8'], ['graphite', 'Graphite', '#C7C7CC', '#48484A']];
   const COLW = { narrow: '34rem', medium: '40rem', wide: '52rem' };
-  const px = (v) => v + 'px', em = (d) => (v) => (+v).toFixed(d) + 'em';
-  // Four tabs: Look (skin, face, size), Shape (the clause tree), Turns (turn words), More.
+  // Four tabs, one shown at a time: Look (skin, face, size), Shape (the clause tree), Turns (turn words), More.
+  // Each control is one line, so a tab fits without scrolling. say: the full name, for a screen reader.
   const SECTIONS = [
     ['look', 'Look', [
       { type: 'themes' },
       { type: 'accent' },
-      { k: 'font', type: 'seg', label: 'Typeface', faces: true, opts: [['serif', 'Serif'], ['book', 'Book'], ['sans', 'Sans'], ['mono', 'Mono']] },
+      { k: 'font', type: 'faces', say: 'Typeface', opts: [['serif', 'Serif'], ['book', 'Book'], ['sans', 'Sans'], ['mono', 'Mono']] },
       { k: 'fs', type: 'range', label: 'Size', min: 14, max: 28, step: 0.5, fmt: (v) => String(+v) },
       { k: 'lh', type: 'range', label: 'Line spacing', min: 1.3, max: 2, step: 0.05, fmt: (v) => (+v).toFixed(2) },
-      { k: 'tb', type: 'range', label: 'Text contrast', min: 40, max: 100, step: 5, fmt: (v) => v + '%', note: 'Lower it to read in the dark without the text glaring.' },
+      { k: 'tb', type: 'range', label: 'Contrast', say: 'Text contrast', min: 40, max: 100, step: 5, fmt: (v) => v + '%' },
     ]],
     ['shape', 'Shape', [
-      { k: 'mode', type: 'seg', label: 'Reading mode', opts: [['codeshape', 'Codeshape'], ['scan', 'Soft scan'], ['prose', 'Prose']] },
-      { k: 'rails', type: 'seg', label: 'Guide rails', opts: [['line', 'Lines'], ['tint', 'By depth'], ['dotted', 'Dotted'], ['off', 'Off']], only: 'codeshape', note: 'Rails show in Codeshape mode.' },
-      { k: 'indent', type: 'range', label: 'Clause indent', min: 8, max: 28, step: 1, fmt: px },
-      { k: 'clgap', type: 'range', label: 'Clause spacing', min: 0, max: 0.6, step: 0.02, fmt: em(2) },
-      { k: 'gap', type: 'range', label: 'Thought-group spacing', min: 0.3, max: 2.4, step: 0.1, fmt: em(1) },
-      { k: 'margin', type: 'range', label: 'Margins', min: 8, max: 48, step: 2, fmt: px },
-      { k: 'colw', type: 'seg', label: 'Column width', opts: [['narrow', 'Narrow'], ['medium', 'Medium'], ['wide', 'Wide']], wide: true },
-      { k: 'align', type: 'seg', label: 'Alignment', opts: [['left', 'Left'], ['justify', 'Justified']], note: 'Justified text also hyphenates long words.' },
-      { k: 'pn', type: 'switch', label: 'Paragraph numbers', note: 'The numbers a book gives its paragraphs.' },
+      { k: 'mode', type: 'seg', say: 'Reading mode', opts: [['codeshape', 'Codeshape'], ['scan', 'Soft scan'], ['prose', 'Prose']] },
+      { k: 'indent', type: 'range', label: 'Indent', say: 'Clause indent', min: 8, max: 28, step: 1, fmt: String },
+      { k: 'clgap', type: 'range', label: 'Clause gap', say: 'Clause spacing', min: 0, max: 0.6, step: 0.02, fmt: (v) => (+v).toFixed(2) },
+      { k: 'gap', type: 'range', label: 'Group gap', say: 'Thought-group spacing', min: 0.3, max: 2.4, step: 0.1, fmt: (v) => (+v).toFixed(1) },
+      { k: 'margin', type: 'range', label: 'Margins', min: 8, max: 48, step: 2, fmt: String },
+      { k: 'colw', type: 'seg', label: 'Column', say: 'Column width', opts: [['narrow', 'Narrow'], ['medium', 'Medium'], ['wide', 'Wide']], wide: true },
+      { k: 'rails', type: 'seg', label: 'Rails', say: 'Guide rails', opts: [['line', 'Line'], ['tint', 'Tint'], ['dotted', 'Dots'], ['off', 'Off']], only: 'codeshape' },
+      { k: 'align', type: 'seg', label: 'Align', say: 'Alignment', opts: [['left', 'Left'], ['justify', 'Justified']] },
+      { k: 'pn', type: 'switch', label: 'Paragraph numbers' },
     ]],
     ['turns', 'Turns', [
-      { k: 'hl', type: 'seg', label: 'Style', opts: [['full', 'Color'], ['subtle', 'Muted'], ['mono', 'Bold only']] },
+      { k: 'hl', type: 'seg', say: 'Highlight style', opts: [['full', 'Color'], ['subtle', 'Muted'], ['mono', 'Bold only']] },
       { k: 'hneg', type: 'switch', label: 'Negations', sample: ['neg', 'not, never, no, without'] },
       { k: 'hpiv', type: 'switch', label: 'Pivots', sample: ['piv', 'but, because, if, however'] },
-      { k: 'hmeta', type: 'switch', label: 'Dates & citations', sample: ['date', '185 C.E. · (Mark 8:27)'] },
+      { k: 'hmeta', type: 'switch', label: 'Dates and citations', sample: ['date', '185 C.E. · (Mark 8:27)'] },
     ]],
     ['more', 'More', [
-      { k: 'autohide', type: 'switch', label: 'Hide bars while reading', note: 'They slide away as you scroll down and come back when you scroll up.' },
-      { k: 'taps', type: 'seg', label: 'Tapping the page', opts: [['bars', 'Shows bars'], ['pages', 'Turns pages']], note: 'Turns pages: tap the left third to go back a screen, the right third to go on, the middle for the bars. Double-tap still saves your place.' },
-      { k: 'prog', type: 'seg', label: 'Progress shows', opts: [['chapter', 'Chapter'], ['book', 'Whole book']] },
-      { k: 'wpm', type: 'range', label: 'Reading speed', min: 120, max: 500, step: 10, fmt: (v) => v + ' wpm', note: 'Used for the minutes left.' },
-      { k: 'wake', type: 'switch', label: 'Keep screen on', needs: 'wakeLock', note: 'While a book is open. The screen may sleep again after 10 minutes without scrolling.' },
+      { k: 'autohide', type: 'switch', label: 'Hide bars while reading' },
+      { k: 'taps', type: 'seg', label: 'Tap page', say: 'Tapping the page', opts: [['bars', 'Shows bars'], ['pages', 'Turns pages']] },
+      { k: 'prog', type: 'seg', label: 'Progress', say: 'Progress shows', opts: [['chapter', 'Chapter'], ['book', 'Book']] },
+      { k: 'wpm', type: 'range', label: 'Speed', say: 'Reading speed, words a minute', min: 120, max: 500, step: 10, fmt: String },
+      { k: 'wake', type: 'switch', label: 'Keep screen on', needs: 'wakeLock' },
     ]],
   ];
   const CONTROLS = SECTIONS.flatMap((sec) => sec[2]).filter((c) => c.k);
@@ -89,7 +88,7 @@
       const c = CONTROLS.find((x) => x.k === k);
       if (k === 'theme') { if (THEME_BG[v]) out.theme = v; continue; }
       if (k === 'accents') { for (const sk of Object.keys(v)) if (THEME_BG[sk] && ACCENTS.some((a) => a[0] === v[sk])) out.accents[sk] = v[sk]; continue; }
-      if (c && c.type === 'seg' && !c.opts.some((o) => o[0] === v)) continue;
+      if (c && c.opts && !c.opts.some((o) => o[0] === v)) continue;
       if (c && c.type === 'range') { if (Number.isFinite(v)) out[k] = Math.min(c.max, Math.max(c.min, v)); continue; }
       out[k] = v;
     }
@@ -129,16 +128,13 @@
     updateHeader();
   }
 
-  /* ---- The Aa sheet: a live preview and section tabs in its head, the controls below ---- */
-  const PREVIEW = `<div class="tg"><p class="cl"><span class="pn">12</span>${CS.inline('The text did NOT say so,')}</p><blockquote><p class="cl">${CS.inline('but IF you read it in 185 C.E.,')}</p><blockquote><p class="cl">${CS.inline('you would never miss the turn.')}</p></blockquote></blockquote></div>`;
+  /* ---- The Aa sheet: tabs in its head, one tab's controls below. The page behind it is the preview. ---- */
   const FACES = { serif: '"Newsreader", Georgia, serif', book: '"Literata", Georgia, serif', sans: '"Geist", system-ui, sans-serif', mono: '"Geist Mono", ui-monospace, monospace' };
   function segHTML(c) {
-    const cur = S[c.k];
-    const label = (v, t) => (c.faces ? `<span class="ag" style="font-family:${FACES[v].replace(/"/g, '&quot;')}">Ag</span><small>${t}</small>` : t);
-    return `<div class="ctl${c.only ? ' only-' + c.only : ''}"><div class="clabel" id="lb-${c.k}">${c.label}</div>` +
-      `<div class="seg${c.faces ? ' faces' : ''}" role="radiogroup" aria-labelledby="lb-${c.k}" data-key="${c.k}">` +
-      c.opts.map(([v, t]) => `<button role="radio" aria-checked="${cur === v}" aria-label="${t}" data-v="${v}" class="${cur === v ? 'on' : ''}">${label(v, t)}</button>`).join('') +
-      `</div>${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
+    const cur = S[c.k], faces = c.type === 'faces';
+    const seg = `<div class="${faces ? 'faces' : 'seg'}" role="radiogroup" aria-label="${c.say || c.label}" data-key="${c.k}">` +
+      c.opts.map(([v, t]) => `<button role="radio" aria-checked="${cur === v}" data-v="${v}" class="${cur === v ? 'on' : ''}"${faces ? ` aria-label="${t}" title="${t}" style="font-family:${FACES[v].replace(/"/g, '&quot;')}">Ag` : '>' + t}</button>`).join('') + '</div>';
+    return c.label ? `<div class="ln${c.only ? ' only-' + c.only : ''}"><span>${c.label}</span>${seg}</div>` : seg;
   }
   function accentHTML() {
     const cur = S.accents[S.theme] || '';
@@ -148,60 +144,43 @@
   }
   function ctlHTML(c) {
     if (c.wide && innerWidth < 640) return '';
-    if (c.type === 'seg') return segHTML(c);
+    if (c.opts) return segHTML(c);
     const v = S[c.k], id = c.k;
     if (c.type === 'range') {
-      return `<div class="ctl slider"><label for="sl-${id}">${c.label}</label><output id="out-${id}" for="sl-${id}">${c.fmt(v)}</output>` +
-        `<input type="range" id="sl-${id}" data-k="${c.k}" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}" style="--pct:${pct(c, v)}">${c.note ? `<p class="cnote">${c.note}</p>` : ''}</div>`;
+      return `<div class="ln slider"><label for="sl-${id}">${c.label}</label>` +
+        `<input type="range" id="sl-${id}" data-k="${c.k}" aria-label="${c.say || c.label}" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}" style="--pct:${pct(c, v)}"><output id="out-${id}" for="sl-${id}">${c.fmt(v)}</output></div>`;
     }
     if (c.type === 'switch') {
       const off = c.needs && !(c.needs in navigator);
-      const sub = off ? 'Not available in this browser.' : c.sample ? `<span class="${c.sample[0]}">${c.sample[1]}</span>` : c.note || '';
-      return `<button class="ctl swrow" role="switch" data-sw="${c.k}" aria-checked="${!off && !!v}"${off ? ' disabled' : ''}>` +
+      const sub = off ? 'Not available in this browser' : c.sample ? `<span class="${c.sample[0]}">${c.sample[1]}</span>` : '';
+      return `<button class="ln swrow" role="switch" data-sw="${c.k}" aria-checked="${!off && !!v}"${off ? ' disabled' : ''}>` +
         `<span class="swl">${c.label}${sub ? `<small>${sub}</small>` : ''}</span><i class="sw" aria-hidden="true"></i></button>`;
     }
     if (c.type === 'themes') {
-      return `<div class="ctl"><div class="clabel" id="lb-theme">Skin<em id="skinName">${skinName(S.theme)}</em></div><div class="themes" role="radiogroup" aria-labelledby="lb-theme">` + THEMES.map(([v, t, bg, fg, ac]) =>
-        `<button role="radio" aria-checked="${S.theme === v}" data-theme-v="${v}" class="${S.theme === v ? 'on' : ''}"><span class="mini" style="--mb:${bg};--mi:${fg};--ma:${ac}" aria-hidden="true">Aa<i></i><i></i></span>${t}</button>`).join('') + '</div></div>';
+      return '<div class="themes" role="radiogroup" aria-label="Skin">' + THEMES.map(([v, t, bg, fg]) =>
+        `<button role="radio" aria-checked="${S.theme === v}" data-theme-v="${v}" class="${S.theme === v ? 'on' : ''}" style="background:${bg};color:${fg}">${t}</button>`).join('') + '</div>';
     }
-    if (c.type === 'accent') return `<div class="ctl"><div class="clabel" id="lb-acc">Accent</div><div class="accents" id="accRow" role="radiogroup" aria-labelledby="lb-acc">${accentHTML()}</div></div>`;
+    if (c.type === 'accent') return `<div class="accents" id="accRow" role="radiogroup" aria-label="Accent">${accentHTML()}</div>`;
     return '';
   }
+  let aaTab = 'look';
   function buildAa() {
-    $('aaPrev').innerHTML = PREVIEW;
-    const nn = (k) => String(k + 1).padStart(2, '0');
-    $('aaNav').innerHTML = SECTIONS.map(([id, title], k) => `<button data-go-sec="${id}"${k === 0 ? ' aria-current="true"' : ''}><i aria-hidden="true">${nn(k)}</i>${title}</button>`).join('');
-    $('aaTitle').textContent = SECTIONS[0][1];
-    $('aaBody').innerHTML = SECTIONS.map(([id, title, ctls], k) => `<section class="aasec" data-sec="${id}" aria-labelledby="sec-${id}"><h3 id="sec-${id}"><b aria-hidden="true">${nn(k)}</b>${title}</h3>` +
-      (id === 'turns' ? '<p class="cnote only-prose">Prose mode shows the text plain, without highlights.</p>' : '') +
-      ctls.map(ctlHTML).join('') + '</section>').join('') +
-      '<div class="aafoot"><button class="btn" id="btnReset">Reset to defaults</button></div>';
+    $('aaNav').innerHTML = SECTIONS.map(([id, title]) => `<button role="tab" id="tab-${id}" data-go-sec="${id}" aria-controls="pane-${id}">${title}</button>`).join('');
+    // Every tab is in the page, one on top of the other, so the sheet is as tall as the tallest and never jumps.
+    $('aaBody').innerHTML = SECTIONS.map(([id, , ctls]) => `<section class="aasec" id="pane-${id}" role="tabpanel" aria-labelledby="tab-${id}">` + ctls.map(ctlHTML).join('') +
+      (id === 'turns' ? '<p class="only-prose">Prose mode shows the text plain, without highlights.</p>' : id === 'more' ? '<div class="aafoot"><button class="btn small" id="btnReset">Reset to defaults</button></div>' : '') + '</section>').join('');
+    showAaTab(aaTab);
   }
   const aaScroll = document.querySelector('#sheet-aa .sbody');
-  let spyHold = 0;
-  function markSec(id) {
-    $('aaNav').querySelectorAll('button').forEach((b) => { if (b.dataset.goSec === id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
-    const sec = SECTIONS.find((x) => x[0] === id); if (sec) $('aaTitle').textContent = sec[1];
+  function showAaTab(id) {
+    aaTab = id; aaScroll.scrollTop = 0;
+    $('aaNav').querySelectorAll('button').forEach((b) => { const on = b.dataset.goSec === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    $('aaBody').querySelectorAll('.aasec').forEach((x) => x.classList.toggle('on', x.id === 'pane-' + id));
   }
-  $('aaDone').addEventListener('click', () => closeSheet());
-  aaScroll.addEventListener('scroll', () => {
-    if (Date.now() < spyHold) return;
-    const secs = Array.from($('aaBody').querySelectorAll('.aasec')); if (!secs.length) return;
-    const top = aaScroll.getBoundingClientRect().top;
-    let cur = secs[0];
-    for (const sec of secs) if (sec.getBoundingClientRect().top - top <= 40) cur = sec;
-    if (aaScroll.scrollTop + aaScroll.clientHeight >= aaScroll.scrollHeight - 4) cur = secs[secs.length - 1];
-    markSec(cur.dataset.sec);
-  }, { passive: true });
-  $('aaNav').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-go-sec]'); if (!b) return;
-    const sec = $('aaBody').querySelector(`[data-sec="${b.dataset.goSec}"]`); if (!sec) return;
-    spyHold = Date.now() + 800; markSec(b.dataset.goSec);
-    aaScroll.scrollTo({ top: aaScroll.scrollTop + sec.getBoundingClientRect().top - aaScroll.getBoundingClientRect().top - 2, behavior: reduceMotion() ? 'auto' : 'smooth' });
-  });
+  $('aaNav').addEventListener('click', (e) => { const b = e.target.closest('[data-go-sec]'); if (b) showAaTab(b.dataset.goSec); });
   const replaceS = (o) => { for (const k of Object.keys(DEFAULTS)) S[k] = clone(o[k]); };
   $('aaBody').addEventListener('click', (e) => {
-    const seg = e.target.closest('.seg button');
+    const seg = e.target.closest('[data-key] button');
     if (seg) {
       const key = seg.parentElement.dataset.key;
       seg.parentElement.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === seg); b.setAttribute('aria-checked', b === seg); });
@@ -212,7 +191,7 @@
     if (th) {
       S.theme = th.dataset.themeV;
       document.querySelectorAll('[data-theme-v]').forEach((b) => { b.classList.toggle('on', b === th); b.setAttribute('aria-checked', b === th); });
-      $('accRow').innerHTML = accentHTML(); $('skinName').textContent = skinName(S.theme);
+      $('accRow').innerHTML = accentHTML();
       applySettings(false); return;
     }
     const ac = e.target.closest('[data-acc]');
@@ -228,7 +207,7 @@
     }
     if (e.target.closest('#btnReset')) {
       const before = clone(S);
-      replaceS(DEFAULTS); applySettings(true); buildAa(); aaScroll.scrollTop = 0;
+      replaceS(DEFAULTS); applySettings(true); buildAa();
       toast('Settings reset to defaults', 'Undo', () => { replaceS(before); applySettings(true); if (openId === 'aa') buildAa(); });
     }
   });
@@ -848,7 +827,7 @@
     ribbon.style.transform = `translate(${x}px, ${Math.max(min, end) - len}px)`;
     layThread(cl, b, x);
     ribbon.classList.toggle('on', r.top < h);
-    $('ribbonTap').hidden = !past;
+    $('ribbonTap').hidden = !past; $('ribbonTap').style.top = min - 50 + 'px'; // around the ribbon's end
   }
   $('ribbonTap').addEventListener('click', () => { if (state.place) jumpWithReturn(state.place.i); });
   if ('ResizeObserver' in window) new ResizeObserver(() => layRibbon()).observe($('book'));
@@ -1707,7 +1686,7 @@
   }
 
   /* ================= Finishing a book ================= */
-  /* The end card closes the text; "Finish book" (or Mark as finished in the Library's ⋯ menu) opens the finish
+  /* The end card closes the text; "Finish book" (or Mark finished in the Library's ⋯ menu) opens the finish
      sheet. The review lives in cs:review:<id> (see js/review.js) and is saved as it changes, so closing the sheet
      any way keeps it. Finishing records the date at once. Stats are real or left out: days from the first activity
      (cs:started), active reading time (cs:time), and the counts of highlights and notes. */
@@ -1976,9 +1955,9 @@
   }
 
   /* ---- Library sheet ---- */
-  let libBooks = [], libSeq = 0;
+  let libBooks = [], libSeq = 0, libIdb = true;
   function buildLib() {
-    closeBookMenu(true);
+    closeBookMenu();
     const seq = ++libSeq; // only the latest build paints
     Promise.all([CS.books.all(), CS.books.usingIndexedDB(), CS.cols.all()]).then(([all, idb, cs]) => {
       if (seq !== libSeq) return;
@@ -2042,8 +2021,7 @@
         $('libFin').innerHTML = done.length ? head('fin', 'Finished', done.length) + '<div id="bookcase"></div>' : '';
         finished = done; if (!done.some((b) => b.id === pulled)) pulled = null;
         buildCase();
-        $('libSample').hidden = all.some((b) => b.id === 'sample');
-        $('libNote').textContent = idb ? 'Books and covers are stored on this device and work offline.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit).';
+        libIdb = idb;
         bkNote();
         if (backFrom) shelfBack();
       });
@@ -2387,25 +2365,51 @@
   const I_COL = '<svg viewBox="0 0 24 24"><rect x="4.5" y="8.5" width="15" height="11" rx="2"/><path d="M6.5 5.8h11M8.5 3.3h7"/></svg>';
   const I_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
   const I_BOOK = '<svg viewBox="0 0 24 24"><path d="M6.5 4h11v16h-11z"/><path d="M9.5 4v16"/></svg>';
-  // A small list of choices in the ⋯ panel: [[icon, label, fn, cls]]. head: a line of text above them.
+  const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const I_PEN = icon('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'), I_COVER = icon('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/>');
+  const I_NOCOVER = icon('<path d="M5 5l14 14"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>'), I_BIN = icon('<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/>');
+  const I_CHECK = icon('<circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.8-5.2"/>'), I_STAR = icon('<path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>');
+  const I_AGAIN = icon('<path d="M5 12a7 7 0 1 1 2.2 5.1"/><path d="M5 18v-4.5h4.5"/>'), I_TAG = icon('<path d="M4 11.5V5.5A1.5 1.5 0 0 1 5.5 4h6l8.5 8.5-7.5 7.5z"/><circle cx="8.6" cy="8.6" r="1.2"/>');
+  const I_ADDTO = icon('<path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5M12 11.5v6M9 14.5h6"/>'), I_TEXT = icon('<path d="M8 7.5L3.5 12 8 16.5M16 7.5l4.5 4.5-4.5 4.5M13.5 5l-3 14"/>');
+  const I_X = icon('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'), I_BACK = icon('<path d="M14.5 5.5L8 12l6.5 6.5"/>'), I_GO = '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg>';
+  /* ---- The ⋯ panel: a short card at the bottom of the Library ----
+     head: { cover, title, sub, open } for a book or collection (tapping it opens it), or a line of text.
+     tiles: the few things done often, as big buttons. rows: a short list. last: the red button at the end.
+     back: where the back button goes; without it there is a close button. note: a paragraph above the rows.
+     Each button is [icon, label, fn, { danger, more, sure }]: more shows an arrow (it leads to another list), and a
+     danger button asks for a second tap, with sure as its words (confirm() is blocked in some embedded viewers). */
   let choices = [];
-  function choose(head, list) {
-    menuFor = null; choices = list;
-    $('bookMenu').classList.remove('renaming');
-    $('bookMenu').innerHTML = `<div class="bm-k ch">${esc(head)}</div>` + list.map(([icon, label, , cls], i) => `<button data-ch="${i}" class="${cls || ''}">${icon}<span>${esc(label)}</span></button>`).join('') + '<button data-ch="x" class="cancel">Cancel</button>';
-    $('bookMenu').scrollTop = 0;
-    $('sheet-lib').classList.add('menu-open');
+  function panel({ head, tiles, rows, last, back, note }) {
+    const m = $('bookMenu'), sheet = $('sheet-lib'), was = sheet.classList.contains('menu-open') && !m.classList.contains('renaming') ? m.offsetHeight : 0;
+    choices = [];
+    const btn = ([ic, label, fn, o = {}], cls = '') => `<button data-ch="${choices.push([fn, o]) - 1}" class="${cls}${o.danger ? ' danger' : ''}">${ic}<span>${esc(label)}</span>${o.more ? I_GO : ''}</button>`;
+    const x = `<button data-ch="x" class="bm-x" aria-label="Close">${I_X}</button>`;
+    m.classList.remove('renaming');
+    m.innerHTML = '<div class="bm-page">' + (typeof head === 'string'
+      ? (back ? `<div class="bm-bar">${btn([I_BACK, 'Back', back], 'bm-back')}<div class="bm-k">${esc(head)}</div></div>` : `<div class="bm-k ch">${esc(head)}</div>${x}`)
+      : `<button class="bm-head" data-ch="${choices.push([head.open, {}]) - 1}" aria-label="Open ${esc(head.title)}">${head.cover}<span class="bm-i"><span class="bm-t">${esc(head.title)}</span><span class="bm-s">${esc(head.sub)}</span></span></button>${x}`) +
+      (note ? `<p class="bk-what">${note}</p>` : '') +
+      (tiles ? `<div class="bm-tiles n${tiles.length}">${tiles.map((c) => btn(c)).join('')}</div>` : '') +
+      (rows ? `<div class="bm-rows">${rows.map((c) => btn(c)).join('')}</div>` : '') + (last ? btn(last, 'bm-last') : '') + '</div>';
+    m.scrollTop = 0;
+    sheet.classList.add('menu-open');
+    // From one list to the next: the card grows or shrinks to its new height.
+    if (was && m.animate && !reduceMotion()) {
+      m.animate([{ height: was + 'px', overflow: 'hidden' }, { height: m.offsetHeight + 'px', overflow: 'hidden' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      m.firstElementChild.animate([{ opacity: 0, transform: `translateX(${back ? 18 : -18}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
   }
+  // Leaves the panel, then does it.
+  const then = (fn) => () => { closeBookMenu(); return fn(); };
   $('bookMenu').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ch]'); if (!b) return;
     if (b.dataset.ch === 'x') return closeBookMenu();
     const c = choices[+b.dataset.ch]; if (!c) return;
-    if (/danger/.test(c[3] || '') && b.dataset.armed !== '1') { b.dataset.armed = '1'; b.querySelector('span').textContent = 'Tap again to delete everything in it'; b.classList.add('armed'); return; }
-    c[2]();
+    if (c[1].danger && b.dataset.armed !== '1') { b.dataset.armed = '1'; b.querySelector('span').textContent = c[1].sure; b.classList.add('armed'); return; }
+    c[0]();
   });
   // One text field, in the ⋯ panel at the top of the sheet (clear of the keyboard).
   function askName(head, value, save, done) {
-    menuFor = null;
     const m = $('bookMenu'); m.classList.add('renaming'); $('sheet-lib').classList.add('menu-open');
     m.innerHTML = `<form class="rename" id="nameForm"><div class="bm-k">${esc(head)}</div><label>Name<input id="cnName" value="${esc(value || '')}" placeholder="Stanford Encyclopedia" autocomplete="off" enterkeyhint="done" maxlength="80"></label>` +
       `<div class="rn-row"><button type="button" data-ch="x" class="cancel">Cancel</button><button type="submit" class="save">${save}</button></div></form>`;
@@ -2438,11 +2442,11 @@
     if (openId !== 'lib') return; // the text editor is asking about unsaved changes
     Promise.all([CS.cols.all()]).then(([c]) => {
       cols = c;
-      choose(`Add ${list.length} files`, [
+      panel({ head: `Add ${list.length} files`, rows: [
         [I_COL, 'As a new collection', () => askName('New collection', '', 'Create', (t) => newCol(t).then((x) => addToCol(list, x.id)))],
-        ...cols.map((x) => [I_PLUS, `To ${x.title}`, () => { closeBookMenu(); addToCol(list, x.id); }]),
-        [I_BOOK, 'As separate books', () => { closeBookMenu(); addBooks(list); }],
-      ]);
+        ...cols.map((x) => [I_PLUS, `To ${x.title}`, then(() => addToCol(list, x.id))]),
+        [I_BOOK, 'As separate books', then(() => addBooks(list))],
+      ] });
     });
   }
   function moveTo(id, col) {
@@ -2450,19 +2454,27 @@
     const put = (c, t) => updateBook(id, (b) => { if (c) b.col = c; else delete b.col; if (t) b.topics = t; else delete b.topics; }).then(() => { paintEndCard(); if (openId === 'lib') buildLib(); });
     return put(col, null).then(() => toast(col ? `Moved to ${colOf(col).title}` : 'Moved to your shelf', 'Undo', () => put(old.col, old.topics)));
   }
-  function askMove(id) {
+  function askMove(id, back) {
     const b = libBooks.find((x) => x.id === id); if (!b) return;
-    const go = (c) => () => { closeBookMenu(); moveTo(id, c); };
-    choose(b.title, [
-      ...(colOf(b.col) ? [[I_BOOK, 'Take out, onto your shelf', go(null)]] : []),
+    const go = (c) => then(() => moveTo(id, c));
+    panel({ head: 'Move to', back, rows: [
+      ...(colOf(b.col) ? [[I_BOOK, 'Your shelf', go(null)]] : []),
       ...cols.filter((c) => c.id !== b.col).map((c) => [I_COL, c.title, go(c.id)]),
       [I_PLUS, 'New collection', () => askName('New collection', '', 'Create', (t) => newCol(t).then((c) => moveTo(id, c.id)))],
-    ]);
+    ] });
+  }
+  // The cover: straight to the photos, unless there is one that could also be taken off.
+  function askCover(x, back) {
+    const pick = () => { $('coverFile').dataset.for = x.id; $('coverFile').click(); };
+    if (!x.cover) return pick();
+    panel({ head: 'Cover', back, rows: [
+      [I_COVER, 'Choose another image', pick],
+      [I_NOCOVER, 'Use generated cover', then(() => updateBook(x.id, (r) => { delete r.cover; }).then(buildLib))],
+    ] });
   }
   // Topics of one article: tap the ones that fit, or type a new one. Saved at once.
   function showTopics(id) {
     const b = libBooks.find((x) => x.id === id); if (!b) return;
-    menuFor = null;
     const m = $('bookMenu'); m.classList.add('renaming'); $('sheet-lib').classList.add('menu-open');
     let mine = topicsIn(b).slice();
     const known = () => [...new Set([...artsOf(b.col).flatMap(topicsIn), ...all0, ...mine])].sort(byName), all0 = mine.slice();
@@ -2483,55 +2495,61 @@
   }
   function openColMenu(id) {
     const c = colOf(id); if (!c) return;
-    const arts = artsOf(id), cover = '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/></svg>';
-    choose(c.title, [
-      ...(libCol === id ? [] : [[I_COL, 'Open', () => { closeBookMenu(); showCol(id); }]]),
-      [I_PLUS, 'Add articles', () => { closeBookMenu(); pickFiles(id); }],
-      ['<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>', 'Rename', () => askName('Rename collection', c.title, 'Save', (t) => updateBook(id, (x) => { x.title = t; }).then(() => { buildLib(); toast('Saved'); }))],
-      [cover, c.cover ? 'Change cover image' : 'Choose cover image', () => { $('coverFile').dataset.for = id; $('coverFile').click(); }],
-      ...(c.cover ? [[cover, 'Use generated cover', () => { closeBookMenu(); updateBook(id, (x) => { delete x.cover; }).then(buildLib); }]] : []),
-      [I_BOOK, arts.length ? 'Undo collection, keep the articles' : 'Remove empty collection', () => {
-        closeBookMenu();
-        const keep = Object.assign({}, c), had = arts.map((b) => [b.id, b.topics]);
-        Promise.all(had.map(([x]) => updateBook(x, (b) => { delete b.col; delete b.topics; }))).then(() => CS.books.del(id)).then(() => {
-          libCol = null; buildLib(); paintEndCard();
-          toast('Collection removed', 'Undo', () => CS.books.put(keep).then(() => Promise.all(had.map(([x, t]) => updateBook(x, (b) => { b.col = id; if (t) b.topics = t; })))).then(() => { paintEndCard(); if (openId === 'lib') buildLib(); }));
-        });
-      }],
-      ...(arts.length ? [['<svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/></svg>', `Delete with its ${plural(arts.length, 'article')}`, () => {
-        closeBookMenu();
-        Promise.all(arts.map((b) => CS.books.del(b.id))).then(() => CS.books.del(id)).then(() => {
-          arts.forEach((b) => dropKeys(b.id)); libCol = null;
-          if (state.rec && arts.some((b) => b.id === state.rec.id)) CS.books.all().then((a) => openBook(a[0]));
-          buildLib(); toast('Collection deleted');
-        });
-      }, 'danger']] : []),
-    ]);
+    const arts = artsOf(id);
+    const undo = () => {
+      const keep = Object.assign({}, c), had = arts.map((b) => [b.id, b.topics]);
+      Promise.all(had.map(([x]) => updateBook(x, (b) => { delete b.col; delete b.topics; }))).then(() => CS.books.del(id)).then(() => {
+        libCol = null; buildLib(); paintEndCard();
+        toast('Collection removed', 'Undo', () => CS.books.put(keep).then(() => Promise.all(had.map(([x, t]) => updateBook(x, (b) => { b.col = id; if (t) b.topics = t; })))).then(() => { paintEndCard(); if (openId === 'lib') buildLib(); }));
+      });
+    };
+    const remove = () => Promise.all(arts.map((b) => CS.books.del(b.id))).then(() => CS.books.del(id)).then(() => {
+      arts.forEach((b) => dropKeys(b.id)); libCol = null;
+      if (state.rec && arts.some((b) => b.id === state.rec.id)) CS.books.all().then((a) => openBook(a[0]));
+      buildLib(); toast('Collection deleted');
+    });
+    panel({
+      head: { cover: colCover(c, arts, 'sm'), title: c.title, sub: plural(arts.length, 'article'), open: then(() => { if (libCol !== id) showCol(id); }) },
+      tiles: [
+        [I_PLUS, 'Add articles', then(() => pickFiles(id))],
+        [I_PEN, 'Rename', () => askName('Rename collection', c.title, 'Save', (t) => updateBook(id, (x) => { x.title = t; }).then(() => { buildLib(); toast('Saved'); }))],
+        [I_COVER, 'Cover', () => askCover(c, () => openColMenu(id))],
+      ],
+      rows: [
+        [I_BOOK, arts.length ? 'Take apart, keep the articles' : 'Remove empty collection', then(undo)],
+        ...(arts.length ? [[I_BIN, `Delete with its ${plural(arts.length, 'article')}`, then(remove), { danger: true, sure: 'Tap again to delete everything in it' }]] : []),
+      ],
+    });
   }
 
-  /* ---- Per-book menu: cover, delete ---- */
-  let menuFor = null;
+  /* ---- Per-book menu: what you do with a book first, changes to the book itself one step in ---- */
   function openBookMenu(id) {
     const b = libBooks.find((x) => x.id === id); if (!b) return;
-    menuFor = id;
-    const p = progressOf(b), done = isFin(id);
-    $('bookMenu').innerHTML = `<div class="bm-head">${coverHTML(b, 'sm')}<div><div class="bm-t">${esc(b.title)}</div>` +
-      `<div class="bm-s">${[b.author, `${b.chapters} chapter${b.chapters === 1 ? '' : 's'}`, progressLine(b, p)].filter(Boolean).map(esc).join(' · ')}</div></div></div>` +
-      `<button data-act="open"><svg viewBox="0 0 24 24"><path d="M4 5.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v13c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2z"/><path d="M12 6.7v13"/></svg>${state.rec && state.rec.id === id ? 'Keep reading' : 'Open'}</button>` +
-      (done
-        ? `<button data-act="review"><svg viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/></svg>Your review</button>` +
-          `<button data-act="again"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 1 2.2 5.1"/><path d="M5 18v-4.5h4.5"/></svg>Read again</button>`
-        : `<button data-act="finish"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.8-5.2"/></svg>Mark as finished</button>`) +
-      `<button data-act="move"><svg viewBox="0 0 24 24"><rect x="4.5" y="8.5" width="15" height="11" rx="2"/><path d="M6.5 5.8h11M8.5 3.3h7"/></svg>${b.col ? 'Move or take out' : 'Move to a collection'}</button>` +
-      (b.col ? `<button data-act="topics"><svg viewBox="0 0 24 24"><path d="M4 11.5V5.5A1.5 1.5 0 0 1 5.5 4h6l8.5 8.5-7.5 7.5z"/><circle cx="8.6" cy="8.6" r="1.2"/></svg>Topics</button>` : '') +
-      `<button data-act="sections"><svg viewBox="0 0 24 24"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5M12 11.5v6M9 14.5h6"/></svg>Add sections</button>` +
-      `<button data-act="edit"><svg viewBox="0 0 24 24"><path d="M8 7.5L3.5 12 8 16.5M16 7.5l4.5 4.5-4.5 4.5M13.5 5l-3 14"/></svg>Edit text</button>` +
-      `<button data-act="rename"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Rename</button>` +
-      `<button data-act="cover"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-8.5 8.5"/></svg>${b.cover ? 'Change cover image' : 'Choose cover image'}</button>` +
-      (b.cover ? `<button data-act="uncover"><svg viewBox="0 0 24 24"><path d="M5 5l14 14"/><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/></svg>Use generated cover</button>` : '') +
-      `<button data-act="del" class="danger"><svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 12.5h9l1-12.5"/></svg><span>${b.col ? 'Delete article' : 'Delete book'}</span></button>` +
-      `<button data-act="cancel" class="cancel">Cancel</button>`;
-    $('sheet-lib').classList.add('menu-open');
+    const back = () => openBookMenu(id), what = b.col ? 'article' : 'book';
+    panel({
+      head: { cover: coverHTML(b, 'sm'), title: b.title, sub: [b.author, progressLine(b, progressOf(b))].filter(Boolean).join(' · '), open: then(() => openFromLib(id)) },
+      tiles: [
+        ...(isFin(id) ? [[I_STAR, 'Your review', then(() => openFinish(id, 'lib'))], [I_AGAIN, 'Read again', then(() => readAgain(id))]] : [[I_CHECK, 'Mark finished', then(() => openFinish(id, 'lib'))]]),
+        [I_COL, 'Move', () => askMove(id, back)],
+        [I_PEN, 'Edit ' + what, () => editMenu(id)],
+      ],
+      last: [I_BIN, 'Delete ' + what, then(() => CS.books.del(id).then(() => {
+        dropKeys(id);
+        if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
+        buildLib();
+        toast(b.col ? 'Article deleted' : 'Book deleted');
+      })), { danger: true, sure: 'Tap again to delete' }],
+    });
+  }
+  function editMenu(id) {
+    const b = libBooks.find((x) => x.id === id); if (!b) return;
+    panel({ head: b.col ? 'Edit article' : 'Edit book', back: () => openBookMenu(id), rows: [
+      [I_PEN, 'Title and author', () => showRename(id), { more: true }],
+      ...(b.col ? [[I_TAG, 'Topics', () => showTopics(id), { more: true }]] : []),
+      [I_COVER, 'Cover image', () => askCover(b, () => editMenu(id)), { more: true }],
+      [I_TEXT, 'Text', then(() => CS.books.get(id).then((r) => { if (!r) return; if (!state.rec || state.rec.id !== id) openBook(r); openMdEditor(); })), { more: true }],
+      [I_ADDTO, 'Add sections', () => { $('sectionFile').dataset.for = id; $('sectionFile').click(); }, { more: true }],
+    ] });
   }
   // Rename: the panel turns into a small form, moved to the top of the sheet so the keyboard can't cover it.
   function showRename(id) {
@@ -2541,7 +2559,7 @@
     m.innerHTML = `<form class="rename" id="renameForm"><div class="bm-k">Edit details</div>` +
       `<label>Title<input id="rnTitle" value="${esc(b.title)}" autocomplete="off" enterkeyhint="done" maxlength="160"></label>` +
       `<label>Author<input id="rnAuthor" value="${esc(b.author || '')}" placeholder="Optional" autocomplete="off" enterkeyhint="done" maxlength="120"></label>` +
-      `<div class="rn-row"><button type="button" data-act="cancel" class="cancel">Cancel</button><button type="submit" class="save">Save</button></div></form>`;
+      `<div class="rn-row"><button type="button" data-ch="x" class="cancel">Cancel</button><button type="submit" class="save">Save</button></div></form>`;
     const t = $('rnTitle'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
     $('renameForm').onsubmit = (e) => {
       e.preventDefault();
@@ -2555,8 +2573,7 @@
       });
     };
   }
-  function closeBookMenu(now) {
-    menuFor = null;
+  function closeBookMenu() {
     $('bookMenu').classList.remove('renaming');
     $('sheet-lib').classList.remove('menu-open');
   }
@@ -2567,36 +2584,6 @@
     kv.del(annKey(id));
   }
   $('bmScrim').addEventListener('click', () => closeBookMenu());
-  $('bookMenu').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-act]'); if (!btn || !menuFor) return;
-    const id = menuFor, act = btn.dataset.act;
-    if (act === 'cancel') return closeBookMenu();
-    if (act === 'open') { closeBookMenu(); return openFromLib(id); }
-    if (act === 'finish' || act === 'review') { closeBookMenu(); return openFinish(id, 'lib'); }
-    if (act === 'again') { closeBookMenu(); return readAgain(id); }
-    if (act === 'rename') return showRename(id);
-    if (act === 'move') return askMove(id);
-    if (act === 'topics') return showTopics(id);
-    if (act === 'edit') {
-      closeBookMenu();
-      return CS.books.get(id).then((b) => { if (!b) return; if (!state.rec || state.rec.id !== id) openBook(b); openMdEditor(); });
-    }
-    if (act === 'sections') { $('sectionFile').dataset.for = id; $('sectionFile').click(); return; }
-    if (act === 'cover') { $('coverFile').dataset.for = id; $('coverFile').click(); return; }
-    if (act === 'uncover') { closeBookMenu(); updateBook(id, (b) => { delete b.cover; }).then(buildLib); return; }
-    if (act === 'del') {
-      // Two taps (confirm() is blocked in some embedded viewers).
-      if (btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.querySelector('span').textContent = 'Tap again to delete'; btn.classList.add('armed'); return; }
-      const gone = libBooks.find((b) => b.id === id);
-      closeBookMenu();
-      CS.books.del(id).then(() => {
-        dropKeys(id);
-        if (state.rec && state.rec.id === id) CS.books.all().then((a) => openBook(a[0]));
-        buildLib();
-        toast(gone && gone.col ? 'Article deleted' : 'Book deleted');
-      });
-    }
-  });
   $('coverFile').addEventListener('change', (e) => {
     const f = e.target.files && e.target.files[0], id = e.target.dataset.for;
     e.target.value = '';
@@ -2663,7 +2650,6 @@
     closeBookMenu();
     appendSections(id, files);
   });
-  $('libSample').onclick = () => addSample().then((r) => { closeSheet(); openBook(r); });
   // Version shown in the library, and a button that drops every cached copy and reloads fresh. Books are kept (IndexedDB).
   const BUILD = (document.querySelector('meta[name="build"]') || {}).content || '';
   $('buildInfo').textContent = 'Version ' + (/^__/.test(BUILD) || !BUILD ? 'dev' : BUILD);
@@ -2678,7 +2664,7 @@
   /* ---- Backup and restore (js/backup.js): one file with everything ---- */
   const bkNote = () => {
     const t = kv.get('cs:backup', 0), days = t ? Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 86400000) : 0;
-    $('bkNote').textContent = !t ? 'Never backed up' : 'Last: ' + (days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
+    $('bkNote').textContent = !t ? 'Never backed up' : 'Backed up ' + (days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
   };
   const csValues = () => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (CS.backup.okKey(k)) o[k] = localStorage.getItem(k); } return o; };
   const backedUp = (msg) => { kv.set('cs:backup', Date.now()); bkNote(); toast(msg); };
@@ -2700,23 +2686,30 @@
     setTimeout(() => URL.revokeObjectURL(url), 20000);
     backedUp('Saved ' + file.name);
   }
-  $('btnBackup').onclick = () => {
+  function backUp() {
     if (state.rec) savePosNow();
     flushTime();
     CS.books.raw().then((records) => {
       const now = new Date(), day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((v) => String(v).padStart(2, '0')).join('-');
       return handOver(new File([CS.backup.pack(records, csValues(), now.getTime())], `Codeshape backup ${day}.json`, { type: 'application/json' }));
     }).catch((err) => toast('Could not back up: ' + err.message));
-  };
-  $('btnRestore').onclick = () => $('bkFile').click();
+  }
+  $('btnBackup').onclick = () => panel({
+    head: 'Backup',
+    note: libIdb ? 'Your books, covers and notes are kept on this device only. A backup puts everything in one file.' : 'IndexedDB is unavailable here, so books are kept in local storage (smaller limit). A backup puts everything in one file.',
+    rows: [
+      [icon('<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M5 12.5v6.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-6.5"/>'), 'Back up now', then(backUp)],
+      [I_AGAIN, 'Restore from a backup', then(() => $('bkFile').click())],
+      ...(libBooks.some((b) => b.id === 'sample') ? [] : [[I_BOOK, 'Bring back the sample book', then(() => addSample().then((r) => { closeSheet(); openBook(r); }))]]),
+    ],
+  });
   $('bkFile').addEventListener('change', (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     Promise.all([f.text(), CS.books.raw()]).then(([t, have]) => {
       const d = CS.backup.read(t), n = d.count, ids = new Set(d.records.map((r) => r.id));
       const both = have.filter((b) => b.kind !== 'col' && b.id !== 'sample' && ids.has(b.id)).length;
       const what = [plural(n.books, 'book'), n.cols ? plural(n.cols, 'collection') : '', n.notes ? (n.notes === 1 ? '1 highlight' : `${n.notes} highlights and notes`) : ''].filter(Boolean).join(', ');
-      choose(`Backup${d.at ? ' from ' + fmtDate(d.at) : ''}`, [[I_COL, 'Restore this backup', () => { closeBookMenu(); restore(d); }]]);
-      $('bookMenu').querySelector('.ch').insertAdjacentHTML('afterend', `<p class="bk-what">${esc(what)}. ${both ? `<b>${both === 1 ? '1 book here is' : both + ' books here are'} also in it and will go back to how ${both === 1 ? 'it was' : 'they were'} then</b>, notes included. ` : ''}Anything else on this device stays.${n.lost ? ` ${plural(n.lost, 'damaged item')} will be left out.` : ''}</p>`);
+      panel({ head: `Backup${d.at ? ' from ' + fmtDate(d.at) : ''}`, note: `${esc(what)}. ${both ? `<b>${both === 1 ? '1 book here is' : both + ' books here are'} also in it and will go back to how ${both === 1 ? 'it was' : 'they were'} then</b>, notes included. ` : ''}Anything else on this device stays.${n.lost ? ` ${plural(n.lost, 'damaged item')} will be left out.` : ''}`, rows: [[I_COL, 'Restore this backup', then(() => restore(d))]] });
     }).catch((err) => toast(err.message, '', null, 4500));
   });
   function restore(d) {
@@ -3135,7 +3128,7 @@
 
   /* ================= Sheets ================= */
   let openId = null;
-  const builders = { aa: buildAa, toc: buildToc, pins: () => { annBooks = null; buildPins(); },
+  const builders = { aa: () => { aaTab = 'look'; buildAa(); }, toc: buildToc, pins: () => { annBooks = null; buildPins(); },
     // Reading something from a collection: the Library opens at that collection if you left it there; else at the shelf.
     lib: () => { if (!stayInCol && !(state.rec && state.rec.col === libCol)) libCol = null; if (!stayInCol) { libAll = false; pulled = null; } stayInCol = false; buildLib(); }, search: () => runSearch(), finish: buildFinish, pdf: buildPdf };
   function openSheet(id) {

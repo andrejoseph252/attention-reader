@@ -69,9 +69,7 @@
 
 <section class="sheet" id="sheet-aa" aria-label="Reading settings">
   <div class="shead"><div class="grab"><span></span></div>
-    <div class="sh-title"><div><div class="kick">Reading settings</div><h2 id="aaTitle">Look</h2></div><button class="pbtn" id="aaDone">Done</button></div>
-    <div class="preview" id="aaPrev" aria-hidden="true"></div>
-    <nav class="aanav" id="aaNav" aria-label="Settings sections"></nav></div>
+    <div class="seg" id="aaNav" role="tablist" aria-label="Settings sections"></div></div>
   <div class="sbody"><div id="aaBody"></div></div>
 </section>
 <section class="sheet tall" id="sheet-toc" aria-label="Contents">
@@ -162,10 +160,9 @@
     <div id="libCols"></div>
     <div id="libFin"></div>
     <div class="libfoot">
-      <div class="libactions"><button id="btnPaste">Paste text</button><button id="libSample" hidden>Restore sample</button></div>
-      <p class="note" id="libNote"></p>
-      <div class="bkup"><div class="bk-t"><b>Backup</b><span class="note" id="bkNote"></span></div><button class="btn small" id="btnBackup">Back up</button><button class="btn small" id="btnRestore">Restore</button><input type="file" id="bkFile" accept=".json,.txt,application/json,text/plain" hidden></div>
-      <div class="row"><button class="btn small" id="btnUpdate">Get latest version</button><span class="note" id="buildInfo"></span></div>
+      <div class="footrow"><button id="btnPaste">Paste text</button><button id="btnBackup">Backup</button><button id="btnUpdate">Update app</button></div>
+      <p><span id="bkNote"></span> · <span id="buildInfo"></span></p>
+      <input type="file" id="bkFile" accept=".json,.txt,application/json,text/plain" hidden>
     </div>
     </div>
   </div>
