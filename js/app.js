@@ -253,6 +253,7 @@
   /* ================= State ================= */
   const state = {
     book: null, rec: null, clauses: [], headings: [], chapters: [], searchIndex: null,
+    place: null, // { i, text, t }: the saved place, see Your place
     anns: [], annFilter: 'all', annColor: null, annQuery: '', annSort: kv.get('cs:annsort', 'book') === 'recent' ? 'recent' : 'book', chromeHidden: false, progScrollUntil: 0, returnTo: null, wordsBefore: [], totalWords: 0,
   };
 
@@ -344,7 +345,7 @@
 
   function showEmpty() {
     flushTime(); acc = null;
-    state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = []; paintStop();
+    state.book = null; state.rec = null; state.clauses = []; state.headings = []; state.chapters = []; state.anns = []; state.place = null; paintPlace();
     hideBar();
     $('book').innerHTML = '<div class="empty"><div class="ei" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 4.5v15M8.5 4.5v15M4.5 4.5h4M4.5 19.5h4"/><path d="M12.4 5.6l3-.8 3.9 14.5-3 .8z"/></svg></div><b>Your shelf is empty</b>Add Codeshape <code>.md</code> files to start reading,<br>or bring back the sample chapter.<div class="row"><button class="btn primary" id="emptyAdd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add .md files</button><button class="btn" id="emptySample">Restore sample</button></div></div>';
     $('hSec').textContent = 'No book open'; $('hProg').textContent = ''; $('top').style.setProperty('--p', 0); lastP = '';
@@ -407,7 +408,7 @@
     state.anns = loadAnns(rec.id);
     const migrated = migratePins(rec.id, ctx);
     if (M.paint(state.clauses, state.anns, null, ctx) || migrated) saveAnns();
-    paintStop();
+    state.place = loadPlace(rec.id); paintPlace();
     if (migrated) setTimeout(() => toast(`Your ${migrated === 1 ? 'pin is' : migrated + ' pins are'} now line highlight${migrated === 1 ? '' : 's'}`, '', null, 4200), 600);
     if (edit) edit.lost = state.anns.filter((a) => a.orphan).length;
     if (edit && edit.quiet && edit.lost) setTimeout(() => toast(`${edit.lost} annotation${edit.lost === 1 ? '' : 's'} could not be found after an update`), 400);
@@ -508,6 +509,7 @@
   let lastHead = '', lastP = '', lastProg = '';
   function updateHeader() {
     if (!state.book) return;
+    layRibbon();
     const line = readLine();
     const ci = Math.max(0, lastAbove(state.chapters, line + 40));
     const chEl = state.chapters[ci];
@@ -582,8 +584,8 @@
   addEventListener('resize', () => updateHeader());
 
   /* ================= Taps ================= */
-  // Single tap: bars (or page turns). Double-tap a clause: highlight the whole line (again: remove it).
-  // Press and hold: the system's own text selection, which leads to the highlight bar. Tap a highlight:
+  // Single tap: bars (or page turns). Double-tap a clause: save your place there (again: clear it).
+  // Swipe across a clause: highlight it (see Swipes). Press and hold: the system's own text selection, which leads to the highlight bar. Tap a highlight:
   // its bar (colour, note, copy, extend, remove).
   const reader = scroller;
   let press = null, lastTap = { t: 0, x: 0, y: 0, cl: null }, tapTimer = null;
@@ -603,13 +605,13 @@
     const mk = e.target.closest('mark.hl'), lh = !mk && e.target.closest('.cl.lh');
     const sel = window.getSelection();
     const now = Date.now();
-    // Second tap on the same clause: toggle its line highlight (checked first, so it works even when
+    // Second tap on the same clause: save your place there (checked first, so it works even when
     // the first tap has already opened a highlight's bar).
     if (p.cl && lastTap.cl === p.cl && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
       clearTimeout(tapTimer); lastTap = { t: 0, cl: null };
       hideBar();
       if (sel) sel.removeAllRanges();
-      toggleLine(p.cl);
+      togglePlace(+p.cl.dataset.i);
       return;
     }
     // A tap while a highlight's bar is open closes it (and does nothing else unless it hits a highlight).
@@ -652,27 +654,184 @@
   });
 
   /* ================= Line highlights ================= */
-  // Double-tap a clause to highlight its whole row (a bookmark for where you stopped); double-tap again to
-  // remove it. A line highlight is an ordinary annotation with line: true (see js/marks.js), so it has a
-  // colour, an optional note, and can be stretched over neighbouring clauses. The colour is the last one used.
+  // Swipe across a clause to highlight all of it, swipe back to wipe it off. A line highlight is an ordinary
+  // annotation with line: true (see js/marks.js), so it has a colour, an optional note, and can be stretched
+  // over neighbouring clauses. The colour is the last one used.
   const M = CS.marks;
   const colorOk = (c) => M.COLORS.some((x) => x[0] === c);
   M.setNames(kv.get('cs:colornames', {}));
-  let lastColor = kv.get('cs:hlcolor', 'marker'); if (!colorOk(lastColor)) lastColor = 'marker';
+  let lastColor = kv.get('cs:hlcolor', 'yellow'); if (!colorOk(lastColor)) lastColor = 'yellow';
   function useColor(c) { if (c && colorOk(c) && c !== lastColor) { lastColor = c; kv.set('cs:hlcolor', c); } }
   const clauseLen = (i) => M.clauseText(state.clauses[i]).length;
   const lineAt = (i) => state.anns.filter((a) => a.line && !a.orphan && a.s.i <= i && i <= a.e.i).sort((x, y) => y.t - x.t)[0];
-  function toggleLine(cl) {
-    if (!state.rec) return;
-    const i = +cl.dataset.i, ex = lineAt(i);
-    if (navigator.vibrate) navigator.vibrate(12);
-    if (ex) { removeAnn(ex.id, ex.note ? 'Highlight and note removed' : 'Highlight removed'); return; }
-    const o = clauseLen(i), text = M.quote(state.clauses, { i, o: 0 }, { i, o });
+  // Highlight clauses si..ei. Starting on a line that is highlighted already stretches that highlight; others of
+  // the same colour that end up inside, and have no note, become part of it.
+  function inkLines(si, ei, from) {
+    let a = lineAt(from);
+    if (a) {
+      if (a.s.i <= si && ei <= a.e.i) return;
+      si = Math.min(si, a.s.i); ei = Math.max(ei, a.e.i);
+    } else a = { id: newId(), c: lastColor, note: '', line: true };
+    const e = { i: ei, o: clauseLen(ei) }, text = M.quote(state.clauses, { i: si, o: 0 }, e);
     if (!text) return;
-    const a = { id: newId(), s: { i, o: 0 }, e: { i, o }, text, c: lastColor, note: '', t: Date.now(), line: true };
-    addAnn(a);
-    toast('Highlighted', 'Extend', () => showHlBar(a.id), 4500);
+    changeAnns((anns) => anns.filter((x) => x.id !== a.id && !(x.line && !x.orphan && !x.note && x.c === a.c && si <= x.s.i && x.e.i <= ei))
+      .concat(Object.assign({}, a, { s: { i: si, o: 0 }, e, text, t: Date.now() })));
+    toast('Highlighted', 'Edit', () => showHlBar(a.id), 4500);
   }
+  // Wipe clauses si..ei clean: a line highlight keeps the lines outside them, and highlighted words inside them go.
+  function wipeLines(si, ei) {
+    let notes = 0;
+    const undo = changeAnns((anns) => anns.flatMap((a) => {
+      if (a.orphan || !a.c || a.e.i < si || a.s.i > ei) return [a];
+      if (!a.line) { if (a.s.i < si || a.e.i > ei) return [a]; if (a.note) notes++; return []; }
+      const runs = M.cut(a.s.i, a.e.i, si, ei);
+      if (!runs.length && a.note) notes++;
+      return runs.map(([x, y], k) => {
+        const s = { i: x, o: 0 }, e = { i: y, o: clauseLen(y) };
+        return Object.assign({}, a, { s, e, text: M.quote(state.clauses, s, e) }, k ? { id: newId(), note: '' } : {});
+      });
+    }));
+    toast(notes ? 'Highlight and note removed' : 'Highlight removed', 'Undo', undo);
+  }
+
+  /* ---- Swipes: across a line like a marker pen. Right inks it, left wipes it off; sliding up or down before letting
+     go takes more lines. Up and down is scrolling, the screen's edges are iOS's, and a finger that rests first is
+     selecting text, so a swipe has to set off sideways, soon, and away from the edges. ---- */
+  const SWIPE_FULL = 150; // how far the finger travels to ink a whole line; half of it is enough to count
+  let sw = null;
+  const clauseAt = (x, y) => { const c = document.elementsFromPoint(x, y).map((n) => n.closest && n.closest('#book .cl')).find(Boolean); return c ? +c.dataset.i : -1; };
+  const hasInk = (i) => !!lineAt(i) || state.anns.some((a) => a.c && !a.line && !a.orphan && a.s.i === i && a.e.i === i);
+  // Show clause i with a share k of its ink drawn, without saving anything.
+  function drawInk(i, k, go) {
+    const cl = state.clauses[i], a = lineAt(i);
+    if (a || sw.dir > 0) {
+      if (!a) cl.classList.add('lh', 'lh-' + sw.color);
+      const w = M.inkOn(cl);
+      if (go) { if (!w.style.getPropertyValue('--k')) { w.style.setProperty('--k', a ? '100%' : '0%'); void w.offsetWidth; } }
+      w.classList.toggle('go', !!go);
+      w.style.setProperty('--k', k * 100 + '%');
+    }
+    cl.classList.toggle('wipe', sw.dir < 0 && k < 0.5);
+  }
+  const plainInk = (idx) => { for (const i of idx) if (state.clauses[i]) state.clauses[i].classList.remove('wipe'); M.paint(state.clauses, state.anns, idx); };
+  function swipeTo(x, y) {
+    sw.k = Math.max(0, Math.min(1, (x - sw.x) * sw.dir / SWIPE_FULL));
+    const at = sw.k < 1 ? -1 : clauseAt(innerWidth / 2, y);
+    if (at >= 0) sw.to = at;
+    const lo = Math.min(sw.i, sw.to), hi = Math.max(sw.i, sw.to), on = sw.dir > 0;
+    for (const i of sw.set) if (i < lo || i > hi) { sw.set.delete(i); sw.off.add(i); drawInk(i, on && !lineAt(i) ? 0 : 1, true); }
+    for (let i = lo; i <= hi; i++) {
+      if (on ? lineAt(i) : !hasInk(i)) continue;
+      if (i === sw.i) { sw.set.add(i); drawInk(i, on ? sw.k : 1 - sw.k); }
+      else if (!sw.set.has(i)) { sw.set.add(i); sw.off.delete(i); drawInk(i, on ? 1 : 0, true); }
+    }
+  }
+  function swipeEnd(done) {
+    const s = sw; if (!s) return;
+    if (!s.on) { sw = null; return; }
+    const lo = Math.min(s.i, s.to), hi = Math.max(s.i, s.to), yes = done && s.k >= 0.5, all = new Set([...s.set, ...s.off]);
+    // Let the ink run to its end (or back), then paint what is saved.
+    for (const i of s.set) drawInk(i, yes === s.dir > 0 ? 1 : 0, true);
+    sw = null;
+    const book = state.book;
+    setTimeout(() => {
+      if (state.book !== book) return;
+      plainInk(all);
+      if (!yes) return;
+      if (s.dir > 0) inkLines(lo, hi, s.i); else wipeLines(lo, hi);
+    }, reduceMotion() ? 0 : 280);
+  }
+  reader.addEventListener('touchstart', (e) => {
+    if (sw) swipeEnd(false);
+    const t = e.touches[0], s = getSelection();
+    if (e.touches.length > 1 || !state.rec || (s && !s.isCollapsed) || t.clientX < 26 || t.clientX > innerWidth - 16) return;
+    const cl = e.target.closest && e.target.closest('.cl');
+    if (cl && cl.dataset.i != null) sw = { on: false, x: t.clientX, y: t.clientY, t: Date.now(), i: +cl.dataset.i, to: +cl.dataset.i, k: 0, set: new Set(), off: new Set(), color: lastColor };
+  }, { passive: true });
+  reader.addEventListener('touchmove', (e) => {
+    if (!sw) return;
+    const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+    if (!sw.on) {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (Math.abs(dx) < 1.7 * Math.abs(dy) || Date.now() - sw.t > 450 || !e.cancelable || (dx < 0 && !hasInk(sw.i))) { sw = null; return; }
+      sw.on = true; sw.dir = dx > 0 ? 1 : -1; sw.x += 10 * sw.dir;
+      clearTimeout(tapTimer); hideBar();
+    }
+    e.preventDefault();
+    swipeTo(t.clientX, t.clientY);
+  }, { passive: false });
+  reader.addEventListener('touchend', () => swipeEnd(true));
+  reader.addEventListener('touchcancel', () => swipeEnd(false));
+
+  /* ================= Your place ================= */
+  // Double-tap a clause to save your place there: one per book, kept under cs:place:<id> as { i, text, t }, or null
+  // once cleared. It is not a highlight and is not listed with them. (cs:pos:<id> is the scroll position, saved by itself.)
+  const placeKey = (id) => 'cs:place:' + id;
+  function loadPlace(id) {
+    const p = kv.get(placeKey(id), undefined);
+    // Before this was kept on its own, the newest line highlight was the place.
+    if (p === undefined) {
+      const a = state.anns.filter((x) => x.line && !x.orphan).sort((x, y) => y.t - x.t)[0];
+      return a ? { i: a.s.i, text: M.clauseText(state.clauses[a.s.i]), t: a.t } : null;
+    }
+    if (!p || !Number.isInteger(p.i) || p.i < 0 || typeof p.text !== 'string') return null;
+    const cl = state.clauses[p.i];
+    if (cl && M.clauseText(cl) === p.text) return p;
+    const i = M.findClause(state.clauses.map(M.clauseText), p.text, p.i);
+    return i >= 0 ? Object.assign(p, { i }) : cl ? p : null;
+  }
+  function setPlace(p) { state.place = p; if (state.rec) kv.set(placeKey(state.rec.id), p); paintPlace(); }
+  function togglePlace(i) {
+    if (!state.rec || !state.clauses[i]) return;
+    if (navigator.vibrate) navigator.vibrate(12);
+    const was = state.place, id = state.rec.id, undo = () => { if (state.rec && state.rec.id === id) setPlace(was); };
+    ribbon.classList.add('drop'); setTimeout(() => ribbon.classList.remove('drop'), 600);
+    if (was && was.i === i) { setPlace(null); toast('Place cleared', 'Undo', undo); return; }
+    setPlace({ i, text: M.clauseText(state.clauses[i]), t: Date.now() });
+    if (was) toast('Place moved here', 'Undo', undo); else toast('Place saved');
+  }
+  const ribbon = $('ribbon');
+  function paintPlace() {
+    $('btnStop').classList.toggle('has', !!(state.place && state.clauses[state.place.i]));
+    layRibbon();
+  }
+  // The thread: a line under each row of the saved clause's words, the last one running on to the ribbon. It is
+  // measured from the page, and drawn again only when the rows have moved (another font, size, mode or place).
+  let threadKey = '';
+  function layThread(cl, book, ribbonX) {
+    let box = $('thread');
+    if (!cl) { if (box) box.remove(); threadKey = ''; return; }
+    const range = document.createRange(), pn = cl.querySelector('.pn'), rows = [];
+    range.selectNodeContents(cl); if (pn) range.setStartAfter(pn);
+    for (const q of range.getClientRects()) {
+      if (q.width < 1) continue;
+      const row = rows.find((w) => Math.abs(w.y - q.bottom) < S.fs * 0.5);
+      if (row) { row.l = Math.min(row.l, q.left); row.r = Math.max(row.r, q.right); row.y = Math.max(row.y, q.bottom); } else rows.push({ l: q.left, r: q.right, y: q.bottom });
+    }
+    // In Prose the next sentence follows on the same row, so the thread stops with the words.
+    if (rows.length && S.mode !== 'prose') rows[rows.length - 1].r = ribbonX + 2;
+    const bars = rows.map((w, k) => `<i style="left:${Math.round(w.l - book.left)}px;width:${Math.round(w.r - w.l)}px;top:${Math.round((w.y - book.top - 0.5) * 2) / 2}px;--n:${rows.length - 1 - k}"></i>`).join('');
+    if (box && bars === threadKey) return;
+    if (!box) { box = document.createElement('div'); box.id = 'thread'; box.setAttribute('aria-hidden', 'true'); $('book').appendChild(box); }
+    box.className = ribbon.classList.contains('drop') ? 'new' : '';
+    box.innerHTML = threadKey = bars;
+  }
+  // The ribbon ends at the saved line, or just under the clock once that line has scrolled off the top. While the
+  // line is still below the screen there is nothing to hang from, so it waits out of sight.
+  function layRibbon() {
+    const cl = state.place && state.clauses[state.place.i], h = scroller.clientHeight, len = ribbon.offsetHeight;
+    if (!cl) { layThread(null); ribbon.classList.remove('on'); ribbon.style.transform = `translate(${ribbon.dataset.x || 0}px, ${-len}px)`; $('ribbonTap').hidden = true; return; }
+    const r = cl.getBoundingClientRect(), b = $('book').getBoundingClientRect(), pad = parseFloat(getComputedStyle($('book')).paddingRight);
+    const w = Math.max(5, Math.min(12, S.margin / 2)), x = b.right - pad + (S.margin - w) / 2, min = $('top').offsetHeight, end = Math.round(r.bottom + 4), past = end < min;
+    ribbon.dataset.x = x; ribbon.style.setProperty('--rw', w + 'px');
+    ribbon.style.transform = `translate(${x}px, ${Math.max(min, end) - len}px)`;
+    layThread(cl, b, x);
+    ribbon.classList.toggle('on', r.top < h);
+    $('ribbonTap').hidden = !past; $('ribbonTap').style.top = min - 50 + 'px'; // around the ribbon's end
+  }
+  $('ribbonTap').addEventListener('click', () => { if (state.place) jumpWithReturn(state.place.i); });
+  if ('ResizeObserver' in window) new ResizeObserver(() => layRibbon()).observe($('book'));
+
   // Pins from earlier versions become line highlights (the same clause, in the marker colour), once; the
   // old list is kept under cs:pins-old:<id>. A pin whose clause is gone keeps its text and shows up as
   // "could not be found" in the list, like any other annotation.
@@ -704,15 +863,18 @@
     const okPt = (p) => p && Number.isInteger(p.i) && Number.isInteger(p.o) && p.i >= 0 && p.o >= 0;
     return (Array.isArray(raw) ? raw : []).filter((a) => a && a.id && okPt(a.s) && okPt(a.e) && typeof a.text === 'string');
   }
-  const lastStop = () => state.anns.filter((a) => a.line && !a.orphan).sort((x, y) => y.t - x.t)[0];
-  // The bar's Bookmark is filled in when there is a line to go back to.
-  const paintStop = () => $('btnStop').classList.toggle('has', !!lastStop());
-  function saveAnns() { paintStop(); if (state.rec) kv.set(annKey(state.rec.id), state.anns.map(({ orphan, ...a }) => a)); }
+  function saveAnns() { if (state.rec) kv.set(annKey(state.rec.id), state.anns.map(({ orphan, ...a }) => a)); }
   const findAnn = (id) => state.anns.find((a) => a.id === id);
   // Paint again just the clauses these annotations (old and new versions) touch.
   function repaint(...anns) {
     const idx = new Set(); for (const a of anns) for (const i of M.span(a)) idx.add(i);
     if (M.paint(state.clauses, state.anns, idx)) saveAnns();
+  }
+  // Replace the annotations with fn(annotations), several at once; returns what puts them back as they were.
+  function changeAnns(fn) {
+    const id = state.rec.id, before = state.anns, set = (from, to) => { state.anns = to; saveAnns(); repaint(...from.filter((a) => !to.includes(a)), ...to.filter((a) => !from.includes(a))); refreshAnnSheet(); };
+    set(before, fn(before));
+    return () => { if (state.rec && state.rec.id === id) set(state.anns, before); };
   }
   function addAnn(a) { state.anns.push(a); saveAnns(); repaint(a); refreshAnnSheet(); }
   function updateAnn(id, fn) {
@@ -1098,7 +1260,7 @@
   }
   function buildAnnList(items, shown) {
     items = items || scopeItems(); shown = shown || visibleItems(items);
-    if (!items.length) { $('pinsBody').innerHTML = emptyHint('note', 'Nothing saved yet', 'Double-tap a line to highlight it, or press and hold to select words. Tap a highlight to add a note, change its colour or extend it.'); return; }
+    if (!items.length) { $('pinsBody').innerHTML = emptyHint('note', 'Nothing saved yet', 'Swipe across a line to highlight it, or press and hold to select words. Tap a highlight to add a note, change its colour or extend it.'); return; }
     if (!shown.length) { $('pinsBody').innerHTML = emptyHint('note', state.annQuery.trim() ? 'No matches' : { hl: 'No highlights here', notes: 'No notes here', all: 'Nothing here' }[state.annFilter], 'Try another word, or clear the filters.'); return; }
     // Grouped by chapter (in book order), each group headed by its number, title and count.
     const groups = [];
@@ -1197,11 +1359,10 @@
   }
   $('annExport').onclick = exportAnns;
 
-  /* ---- "Back to where you stopped": the most recent line highlight ---- */
+  /* ---- Back to the saved place ---- */
   $('btnStop').addEventListener('click', () => {
-    const last = lastStop();
-    if (!last) { toast('Double-tap a line to mark where you stopped'); return; }
-    jumpWithReturn(last.s.i);
+    if (!state.place) { toast('Double-tap a line to save your place'); return; }
+    jumpWithReturn(state.place.i);
   });
 
   /* ================= Jump with "return to previous spot" ================= */
@@ -1732,10 +1893,10 @@
     if (f.from === 'lib') setTimeout(() => { if (!openId) { stayInCol = true; openSheet('lib'); } }, 380);
   }
   // Start the book again from its first line: the finished review moves to the book's history, the place, start date and
-  // reading time begin anew. Highlights and notes are kept.
+  // reading time begin anew (the saved place too). Highlights and notes are kept.
   function readAgain(id) {
     flushTime();
-    const keep = { review: kv.get('cs:review:' + id, null), pos: kv.get('cs:pos:' + id, null), started: kv.get('cs:started:' + id, undefined), time: kv.get('cs:time:' + id, undefined) };
+    const keep = { review: kv.get('cs:review:' + id, null), pos: kv.get('cs:pos:' + id, null), place: kv.get(placeKey(id), undefined), started: kv.get('cs:started:' + id, undefined), time: kv.get('cs:time:' + id, undefined) };
     const rv = reviewOf(id);
     if (rv.finishedAt) {
       const e = { finishedAt: rv.finishedAt, rating: rv.rating, tags: rv.tags, thoughts: rv.thoughts };
@@ -1744,7 +1905,7 @@
     }
     const next = { finishedAt: null, rating: 0, tags: [], thoughts: '', readings: rv.readings };
     saveReview(id, next);
-    kv.del('cs:pos:' + id); kv.del('cs:started:' + id); kv.del('cs:time:' + id);
+    kv.del('cs:pos:' + id); kv.set(placeKey(id), null); kv.del('cs:started:' + id); kv.del('cs:time:' + id);
     fin = null; // (so closing the sheet does not write the old review back)
     if (acc && acc.id === id) { acc.secs = 0; acc.started = false; acc.dirty = false; }
     if (openId) closeSheet();
@@ -1753,7 +1914,7 @@
       openBook(b);
       toast('Starting again from the first line', 'Undo', () => {
         const put = (k, v) => (v === undefined || v === null ? kv.del(k) : kv.set(k, v));
-        put('cs:review:' + id, keep.review); put('cs:pos:' + id, keep.pos); put('cs:started:' + id, keep.started); put('cs:time:' + id, keep.time);
+        put('cs:review:' + id, keep.review); put('cs:pos:' + id, keep.pos); if (keep.place === undefined) kv.del(placeKey(id)); else kv.set(placeKey(id), keep.place); put('cs:started:' + id, keep.started); put('cs:time:' + id, keep.time);
         if (state.rec && state.rec.id === id) { openBook(state.rec); } paintEndCard();
         if (openId === 'lib') buildLib();
       }, 6000);
@@ -2419,7 +2580,7 @@
   // Everything kept beside a book or article: place, highlights, review, reading time.
   function dropKeys(id) {
     if (acc && acc.id === id) acc = null;
-    for (const k of ['pos', 'pins', 'pins-old', 'opened', 'review', 'started', 'time']) kv.del('cs:' + k + ':' + id);
+    for (const k of ['pos', 'place', 'pins', 'pins-old', 'opened', 'review', 'started', 'time']) kv.del('cs:' + k + ':' + id);
     kv.del(annKey(id));
   }
   $('bmScrim').addEventListener('click', () => closeBookMenu());
@@ -2663,6 +2824,9 @@
     if (anns.length) kv.set(annKey(id), anns);
     const pos = kv.get('cs:pos:' + id, null);
     if (pos && !pos.top && Number.isInteger(pos.i)) kv.set('cs:pos:' + id, Object.assign(pos, { i: est(pos.i) }));
+    // The saved place stays where it was, even when that very line was edited.
+    const pl = kv.get(placeKey(id), null);
+    if (pl && Number.isInteger(pl.i) && newT.length) { const i = est(pl.i); kv.set(placeKey(id), Object.assign(pl, { i, text: newT[i] })); }
     return { texts: newT, lost };
   }
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
