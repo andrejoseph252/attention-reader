@@ -23,10 +23,9 @@ test('without a readable title colour the title is black or white, whichever rea
   assert.equal(S.tone(...picture([248, 190, 28], [250, 200, 60], 16)).ink, '#111111');
   assert.equal(S.tone(...picture([23, 38, 153], [40, 50, 160], 16)).ink, '#ffffff');
 });
-test('the strip of art finds the busy part of the cover', () => {
+test('the panel of art finds the busy part of the cover', () => {
   const l = S.tone(...picture([200, 200, 210], [10, 10, 10], 8)), r = S.tone(...picture([200, 200, 210], [10, 10, 10], 28));
   assert.ok(l.x < 0.45 && r.x > 0.55, `${l.x} ${r.x}`);
-  assert.ok(l.y > 0.4 && l.y < 0.7);
 });
 test('generated covers: every title is readable on its spine', () => {
   for (const [k, [g, ink]] of Object.entries(S.RECIPE)) assert.ok(S.contrast(g, ink) >= 4.5, k);
@@ -36,24 +35,28 @@ test('by colour: pink, orange, yellow, green, blue, purple, then greys', () => {
   assert.deepEqual(want.slice().reverse().sort((a, b) => S.order(a) - S.order(b)), want);
 });
 test('longer books are wider, within limits', () => {
-  assert.equal(S.width(0), 40);
+  assert.equal(S.width(0), 46);
   assert.ok(S.width(60000) > S.width(20000));
-  assert.equal(S.width(5e6), 64);
+  assert.equal(S.width(5e6), 58);
 });
 test('the spine drops a subtitle, not part of a short name', () => {
   assert.equal(S.spineTitle('Walden; or, Life in the Woods'), 'Walden');
   assert.equal(S.spineTitle('Frankenstein (1818 text, annotated)'), 'Frankenstein');
   assert.equal(S.spineTitle('Emma: A Novel'), 'Emma: A Novel');
   assert.equal(S.spineTitle('Moby-Dick'), 'Moby-Dick');
+  assert.equal(S.spineTitle('The Metamorphosis'), 'Metamorphosis');
+  assert.equal(S.spineTitle('The Republic'), 'The Republic');
   assert.equal(S.spineTitle(''), 'Untitled');
 });
-test('a long title goes on two lines rather than getting tiny', () => {
+test('a title stays on one line while that is easy to read, else it breaks into even lines', () => {
   const size = (t) => t.length * 0.55;
-  assert.equal(S.fit('The Castle', 46, 146, size).lines.length, 1);
-  const f = S.fit('The Strange Case of Dr Jekyll and Mr Hyde', 42, 146, size);
-  assert.equal(f.lines.length, 2);
-  assert.ok(f.fs >= 9.5 && f.w >= 48);
-  assert.equal(S.fit('Donaudampfschifffahrtsgesellschaft', 42, 146, size).lines.length, 1);
+  assert.deepEqual(S.fit('The Castle', 48, 100, size).lines, ['The Castle']);
+  assert.deepEqual(S.fit('The Old Man and the Sea', 48, 100, size).lines, ['The Old Man', 'and the Sea']);
+  for (const [t, w] of [['The Strange Case of Dr Jekyll and Mr Hyde', 48], ['The Varieties of Religious Experience', 60], ['Donaudampfschifffahrtsgesellschaft', 46]]) {
+    const f = S.fit(t, w, 100, size);
+    assert.equal(f.lines.join(' '), t);
+    assert.ok(Math.max(...f.lines.map(size)) * f.fs <= 100.01 && f.lines.length * f.fs * 1.08 <= w - 10, t); // inside the title area
+  }
 });
 test('shelves: latest first, one year to a shelf, none overfull', () => {
   const at = (y, m) => new Date(y, m, 5).getTime();

@@ -1908,7 +1908,7 @@
   const coverKey = (b) => b.cover.length + b.cover.slice(-10);
   const toneOf = (b) => {
     if (!b.cover) { const r = recipeOf(b.title || 'Untitled'), [g, ink] = SH.RECIPE[r]; return { g, ink, r }; }
-    const t = tones[b.id]; return t && t[0] === coverKey(b) && t[1] || { g: '#3a3835', ink: '#ffffff', x: 0.5, y: 0.45 };
+    const t = tones[b.id]; return t && t[0] === coverKey(b) && t[1] || { g: '#3a3835', ink: '#ffffff', x: 0.5 };
   };
   let tones = kv.get('cs:tones', {}) || {};
   function withTones(list) {
@@ -1933,18 +1933,20 @@
     });
     return Promise.race([work, new Promise((ok) => setTimeout(ok, 2500))]); // a cover that will not load never holds up the Library
   }
+  const PANEL_H = 114; // the framed panel of art on a spine (.sp-a)
   const ruler = document.createElement('canvas').getContext('2d');
   function spineOf(b) {
     const t = toneOf(b), art = !!b.cover, h = SH.height(b.title), name = SH.spineTitle(b.title);
     ruler.font = art ? '800 100px Archivo, Geist, sans-serif' : '640 100px Geist, sans-serif';
-    const f = SH.fit(name, SH.width(b.words), h - 92, (x) => Math.max(0.1, art ? ruler.measureText(x.toUpperCase()).width / 100 : ruler.measureText(x).width / 100 - 0.02 * x.length));
-    return { b, t, h, f, w: f.w, at: reviewOf(b.id).finishedAt };
+    const w = SH.width(b.words), f = SH.fit(name, w, h - 24 - PANEL_H - 11, (x) => Math.max(0.1, art ? ruler.measureText(x.toUpperCase()).width / 100 : ruler.measureText(x).width / 100 - 0.02 * x.length));
+    return { b, t, h, f, w, at: reviewOf(b.id).finishedAt };
   }
   function spineHTML(x) {
     const { b, t, h, f, w } = x;
-    // The strip of art: the cover drawn 150px wide, moved so that its liveliest spot is in the strip.
-    const strip = b.cover ? `<img src="${b.cover}" alt="" draggable="false" style="left:${Math.round(w / 2 - t.x * 150)}px;top:${Math.round(23 - t.y * 225)}px">` : `<span class="cover gen cv-${t.r}"><span class="bg"></span><span class="g"></span></span>`;
-    return `<button class="spine${b.cover ? ' art' : ' r-' + t.r}${f.lines[1] ? ' two' : ''}${x.lean ? ' lean' : ''}" data-spine="${b.id}" style="width:${w}px;--h:${h}px;--c:${t.g};--on:${t.ink}" aria-expanded="false" aria-label="${esc(b.title + (b.author ? ', ' + b.author : ''))}">` +
+    // The panel of art: the cover drawn so that the part with the picture fills the panel, moved to its liveliest slice.
+    const ch = PANEL_H / SH.PANEL.h, cw = ch / 1.5;
+    const strip = b.cover ? `<img src="${b.cover}" alt="" draggable="false" style="width:${cw.toFixed(1)}px;height:${ch}px;left:${((w - 12) / 2 - t.x * cw).toFixed(1)}px;top:${(PANEL_H / 2 - 1 - SH.PANEL.y * ch).toFixed(1)}px">` : `<span class="cover gen cv-${t.r}"><span class="bg"></span><span class="g"></span></span>`;
+    return `<button class="spine${b.cover ? ' art' : ' r-' + t.r}${x.lean ? ' lean' : ''}" data-spine="${b.id}" style="width:${w}px;--h:${h}px;--c:${t.g};--on:${t.ink}" aria-expanded="false" aria-label="${esc(b.title + (b.author ? ', ' + b.author : ''))}">` +
       `<span class="sp-t" style="font-size:${f.fs.toFixed(1)}px"><span>${f.lines.map(esc).join('<br>')}</span></span><span class="sp-a">${strip}</span></button>`;
   }
   function buildCase() {

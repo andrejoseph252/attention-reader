@@ -1150,28 +1150,27 @@ body.dragging #dropzone { display: grid; }
 .bshelf { position: relative; }
 .bshelf + .bshelf, .tray + .bshelf { margin-top: 26px; }
 .bshelf::before { content: ""; position: absolute; inset: -14px 0 0; pointer-events: none; background: radial-gradient(75% 90% at 50% 100%, var(--back), transparent 100%); }
-.books { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 250px; padding: 0 var(--gutter); }
+.books { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 262px; padding: 0 var(--gutter); }
 .plank { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; height: 26px; padding: 0 calc(var(--gutter) + 2px); background: var(--edge); box-shadow: 0 12px 18px -6px var(--edge-sh); }
 .plank span { font: var(--fw-med) var(--fz-micro)/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--edge-ink); font-variant-numeric: tabular-nums; }
 .spine { position: relative; flex: none; height: var(--h); border-radius: 3px 3px 0 0; overflow: hidden; background: var(--c); color: var(--on); transition: transform .18s var(--ease); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.spine::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(90deg, rgba(0,0,0,.26) 0, rgba(255,255,255,.2) 7%, rgba(255,255,255,.07) 26%, rgba(0,0,0,0) 55%, rgba(0,0,0,.3) 100%), linear-gradient(0deg, rgba(0,0,0,.34) 0, transparent 9px), linear-gradient(180deg, rgba(255,255,255,.28) 0, transparent 1.5px); }
+.spine::after { content: ""; position: absolute; inset: 0 0 -1px; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(90deg, rgba(0,0,0,.22) 0, rgba(255,255,255,.18) 7%, rgba(255,255,255,.05) 24%, rgba(0,0,0,0) 60%, rgba(0,0,0,.24) 100%), linear-gradient(0deg, rgba(0,0,0,.34) 0, transparent 9px), linear-gradient(180deg, rgba(255,255,255,.28) 0, transparent 1.5px); }
 .spine:active { transform: translateY(-6px); }
 .spine.lean { transform: rotate(-4.5deg); transform-origin: 0 100%; margin-left: 19px; }
 .spine.lean:active { transform: rotate(-4.5deg) translateY(-6px); }
 .spine.lean.up, .spine.lean.out { transform: none; margin-left: 6px; }
-.sp-t { position: absolute; left: 0; right: 0; top: 16px; bottom: 76px; display: grid; justify-items: center; align-items: start; }
-.sp-t > span { writing-mode: vertical-rl; white-space: nowrap; line-height: 1; text-align: left; font-family: var(--ui); font-weight: 640; letter-spacing: -.02em; }
-.spine.two .sp-t > span { line-height: 1.12; }
+.sp-t { position: absolute; left: 0; right: 0; top: 14px; display: grid; justify-items: center; }
+.sp-t > span { writing-mode: vertical-rl; white-space: nowrap; line-height: 1.08; text-align: left; font-family: var(--ui); font-weight: 640; letter-spacing: -.02em; }
 .spine.art .sp-t > span { font-family: "Archivo", var(--ui); font-weight: 800; letter-spacing: 0; text-transform: uppercase; }
-.sp-a { position: absolute; left: 0; right: 0; bottom: 16px; height: 48px; overflow: hidden; border: solid currentColor; border-width: 1px 0; }
-.sp-a img { position: absolute; width: 150px; height: 225px; max-width: none; object-fit: cover; pointer-events: none; }
+.sp-a { position: absolute; left: 5px; right: 5px; bottom: 11px; height: 114px; overflow: hidden; border: 1px solid color-mix(in srgb, currentColor 75%, transparent); }
+.sp-a img { position: absolute; max-width: none; object-fit: cover; pointer-events: none; }
 .sp-a .cover { position: absolute; display: block; width: 166px; left: 50%; margin-left: -83px; top: -80px; box-shadow: none; }
 .sp-a .cover > span { display: block; }
-.r-orb .sp-a .cover { top: -72px; } .r-rings .sp-a .cover { top: -76px; margin-left: -103px; } .r-lilac .sp-a .cover { top: -62px; margin-left: -116px; } .r-moss .sp-a .cover { top: -112px; }
-.r-cloud .sp-a .cover { top: -150px; margin-left: -55px; } .r-amber .sp-a .cover { top: -88px; margin-left: -60px; } .r-mono .sp-a .cover { top: -62px; margin-left: -36px; }
+.r-orb .sp-a .cover { top: -72px; } .r-rings .sp-a .cover { top: -44px; margin-left: -103px; } .r-lilac .sp-a .cover { top: -38px; margin-left: -116px; } .r-moss .sp-a .cover { top: -82px; }
+.r-cloud .sp-a .cover { top: -128px; margin-left: -55px; } .r-amber .sp-a .cover { top: -88px; margin-left: -60px; } .r-mono .sp-a .cover { top: -62px; margin-left: -36px; }
 /* Pulled out: the spine becomes the gap it left, glowing faintly in the book's colour. */
-.spine.out { height: 226px; border-radius: 0; color: transparent; background: linear-gradient(0deg, color-mix(in srgb, var(--c) 42%, transparent), transparent 78%); box-shadow: inset 8px 0 9px -7px #000, inset -8px 0 9px -7px #000; -webkit-mask: linear-gradient(0deg, #000 55%, transparent); mask: linear-gradient(0deg, #000 55%, transparent); }
+.spine.out { height: 238px; border-radius: 0; color: transparent; background: linear-gradient(0deg, color-mix(in srgb, var(--c) 42%, transparent), transparent 78%); box-shadow: inset 8px 0 9px -7px #000, inset -8px 0 9px -7px #000; -webkit-mask: linear-gradient(0deg, #000 55%, transparent); mask: linear-gradient(0deg, #000 55%, transparent); }
 [data-skin="sepia"] .spine.out, [data-skin="day"] .spine.out { box-shadow: inset 8px 0 9px -7px rgba(0,0,0,.45), inset -8px 0 9px -7px rgba(0,0,0,.45); }
 .spine.out > *, .spine.out::after { visibility: hidden; }
 .spine.back { animation: sp-back .34s var(--ease); }
