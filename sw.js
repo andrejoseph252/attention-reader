@@ -3,8 +3,8 @@
  * refresh always shows the latest deploy. The cached copy is used only when offline or when the
  * network is very slow. No version bump is needed for updates to appear. */
 const CACHE = 'codeshape';
-const SHELL = ['./', 'index.html', 'styles.css', 'js/parser.js', 'js/store.js', 'js/sample.js', 'js/review.js', 'js/backup.js', 'js/grammar.js', 'js/clause.js', 'js/breaks.js', 'js/shape.js', 'js/shape-worker.js', 'js/paste.js', 'js/pdfbook.js', 'js/pdfread.js', 'js/epub.js', 'js/ocr.js', 'data/breaks.json', 'data/english.bin', 'js/marks.js', 'js/mdedit.js', 'js/app.js', 'manifest.json', 'icons/fold-32.png', 'icons/fold-180.png', 'icons/fold-192.png', 'icons/fold-512.png', 'icons/fold-maskable-512.png',
-  'fonts/newsreader.woff2', 'fonts/newsreader-italic.woff2', 'fonts/literata.woff2', 'fonts/literata-italic.woff2', 'fonts/geist.woff2', 'fonts/geist-mono.woff2',
+const SHELL = ['./', 'index.html', 'styles.css', 'js/parser.js', 'js/store.js', 'js/sample.js', 'js/review.js', 'js/backup.js', 'js/shelf.js', 'js/grammar.js', 'js/clause.js', 'js/breaks.js', 'js/shape.js', 'js/shape-worker.js', 'js/paste.js', 'js/pdfbook.js', 'js/pdfread.js', 'js/epub.js', 'js/ocr.js', 'data/breaks.json', 'data/english.bin', 'js/marks.js', 'js/mdedit.js', 'js/app.js', 'manifest.json', 'icons/fold-32.png', 'icons/fold-180.png', 'icons/fold-192.png', 'icons/fold-512.png', 'icons/fold-maskable-512.png',
+  'fonts/newsreader.woff2', 'fonts/newsreader-italic.woff2', 'fonts/literata.woff2', 'fonts/literata-italic.woff2', 'fonts/geist.woff2', 'fonts/geist-mono.woff2', 'fonts/archivo-narrow-bold.woff2',
   'fonts/newsreader-ext.woff2', 'fonts/newsreader-ext-italic.woff2', 'fonts/literata-ext.woff2', 'fonts/literata-ext-italic.woff2'];
 const SLOW_MS = 4000;
 

@@ -6,7 +6,7 @@
   'use strict';
   const CS = (root.CS = root.CS || {});
   const FORMAT = 'codeshape-backup', VERSION = 1;
-  const SKIP = new Set(['cs:books', 'cs:flow', 'cs:backup']); // the no-IndexedDB copy of the records; a removed feature; when the last backup was made
+  const SKIP = new Set(['cs:books', 'cs:flow', 'cs:backup', 'cs:tones']); // the no-IndexedDB copy of the records; a removed feature; when the last backup was made; spine colours, worked out from the covers
   const okId = (v) => typeof v === 'string' && /^[\w:.-]{1,80}$/.test(v);
   const okKey = (k) => /^cs:[\w:.-]{1,120}$/.test(k) && !SKIP.has(k);
   const COVER = /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/;
