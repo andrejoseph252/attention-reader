@@ -1433,7 +1433,7 @@
   // One after another: the texts share one worker.
   const readIn = (list) => list.reduce((p, f, i) => p.then((recs) => textOf(f).then((t) => ready(t, list.length > 1 ? `${i + 1} of ${list.length}` : '')).then((md) => addMarkdown(md, bareName(f.name))).then((r) => giveCover(r, covers.get(f))).then((r) => recs.concat(r))), Promise.resolve([]));
   /* ---- PDFs and EPUBs: read on the device (js/pdfread.js, js/epub.js), tidied into a book. One at a time shows a preview first. ---- */
-  const openPdf = (f) => { const kind = isEpub(f) ? 'EPUB' : 'PDF'; toast(`Reading ${kind}…`, '', null, 600000); return (isEpub(f) ? CS.epub : CS.pdfread).open(f, (d) => toast(`Reading ${kind}… ${Math.round(d * 100)}%`, '', null, 600000)); };
+  const openPdf = (f) => { const kind = isEpub(f) ? 'EPUB' : 'PDF'; toast(`Reading ${kind}…`, '', null, 600000); return (isEpub(f) ? CS.epub : CS.pdfread).open(f, (d, p, of) => toast(of ? `Reading the scan… page ${p} of ${of}` : `Reading ${kind}… ${Math.round(d * 100)}%`, '', null, 3600000)); };
   const makeBook = (raw, keep) => (raw.docs ? CS.epub.build(raw, { keep }) : CS.pdfbook.build(raw.pages, Object.assign({ keep }, raw)));
   const textOf = (f) => (isBook(f) ? openPdf(f).then((r) => { if (r.cover) covers.set(f, r.cover); return CS.pdfbook.text(makeBook(r)); }) : f.text());
   // An EPUB brings its own cover; one you chose yourself stays.
@@ -1469,7 +1469,7 @@
   $('pdfAdd').onclick = () => {
     const p = pdf; if (!p) return; pdf = null; closeSheet();
     const text = CS.pdfbook.text(p.book), file = bareName(p.name);
-    ready(text).then((md) => addMarkdown(md, file)).then((r) => giveCover(r, p.raw.cover)).then((r) => (p.col ? updateBook(r.id, (b) => { if (b.col !== p.col) delete b.topics; b.col = p.col; }).then(() => r) : r))
+    ready(text).then((md) => addMarkdown(md, file)).then((r) => { if (p.raw.scan) CS.pdfread.forget(); return giveCover(r, p.raw.cover); }).then((r) => (p.col ? updateBook(r.id, (b) => { if (b.col !== p.col) delete b.topics; b.col = p.col; }).then(() => r) : r))
       .then((r) => { toast(addedMsg('Added to library')); openBook(r); }).catch((err) => toast('Could not add: ' + err.message));
   };
   function addBooks(list) {
