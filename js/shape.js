@@ -135,7 +135,10 @@
   /* ---- one sentence -> lines ---- */
   function lines(s, grammar, clause, opt) {
     // _italics_ and *italics* would split a phrase: read the sentence without their marks, cut it with them.
-    let bare = '', map = []; for (let i = 0; i < s.length; i++) { if (/[_*]/.test(s[i])) continue; map.push(i); bare += s[i]; }
+    // The same goes for a paragraph's own number ("2. When…") and an editor's notes in square brackets ("the love [amore] of").
+    const skip = new Set(), n = s.match(/^\d{1,3}[.)]\s+(?=\S)/); if (n) for (let i = 0; i < n[0].length; i++) skip.add(i);
+    for (const m of s.matchAll(/\s?\[[^\[\]]{1,60}\]/g)) if (m.index > 0) for (let i = 0; i < m[0].length; i++) skip.add(m.index + i);
+    let bare = '', map = []; for (let i = 0; i < s.length; i++) { if (skip.has(i) || /[_*]/.test(s[i])) continue; map.push(i); bare += s[i]; }
     const T = grammar.parse(bare); if (!T.length) return [{ d: 0, t: s }];
     for (const x of T) { x.end = map[x.at + x.t.length - 1] + 1; x.at = map[x.at]; }
     for (const x of T) while (x.at > 0 && /[_*]/.test(s[x.at - 1]) && (x.at === 1 || /[\s("“‘]/.test(s[x.at - 2]))) x.at--;

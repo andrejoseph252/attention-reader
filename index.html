@@ -125,6 +125,11 @@
     <button class="nbtn done" id="noteSave">Done</button></div>
 </section>
 
+<section class="sheet tall" id="sheet-pdf" aria-label="Add this PDF">
+  <div class="shead"><div class="grab"><span></span></div>
+    <div class="sh-title"><div><div class="kick" id="pdfSub"></div><h2 id="pdfTitle"></h2></div><button class="pbtn accent" id="pdfAdd">Add</button></div></div>
+  <div class="sbody"><div id="pdfBody"></div></div>
+</section>
 <section class="sheet tall" id="sheet-lib" aria-label="Library">
   <div class="shead"><div class="grab"><span></span></div>
     <div class="libhead">
@@ -163,10 +168,10 @@
 <div id="selbar" role="toolbar" aria-label="Highlight and note"></div>
 <div id="lhandles"><button data-end="s" aria-label="Drag to extend the highlight upward"><i></i></button><button data-end="e" aria-label="Drag to extend the highlight downward"><i></i></button></div>
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastBtn"></button></div>
-<div id="dropzone"><div>Drop .md files to add them</div></div>
+<div id="dropzone"><div>Drop files to add them</div></div>
 <input type="file" id="coverFile" accept="image/*" hidden>
 <input type="file" id="sectionFile" multiple accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
-<input type="file" id="file" multiple accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+<input type="file" id="file" multiple accept=".md,.markdown,.txt,.pdf,text/markdown,text/plain,application/pdf" hidden>
 
 <script src="js/parser.js?v=__BUILD__"></script>
 <script src="js/store.js?v=__BUILD__"></script>
@@ -175,6 +180,8 @@
 <script src="js/backup.js?v=__BUILD__"></script>
 <script src="js/shape.js?v=__BUILD__"></script>
 <script src="js/paste.js?v=__BUILD__"></script>
+<script src="js/pdfbook.js?v=__BUILD__"></script>
+<script src="js/pdfread.js?v=__BUILD__"></script>
 <script src="js/marks.js?v=__BUILD__"></script>
 <script src="js/mdedit.js?v=__BUILD__"></script>
 <script src="js/app.js?v=__BUILD__"></script>

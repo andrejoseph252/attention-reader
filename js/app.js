@@ -338,10 +338,11 @@
   }
   function renderBook(book) {
     let h = bookHeadHTML(book);
+    const labelled = book.chapters.filter((c) => c.pre && c.pre.length).length > 1; // the book numbers its own chapters
     book.chapters.forEach((ch, k) => {
       h += `<section class="chapter" id="ch-${k}" data-ch="${k}" data-words="${ch.words}">`;
-      const kick = ch.pre && ch.pre.length ? ch.pre.map(esc).join(' · ') : `Chapter ${k + 1}`;
-      if (ch.heading) h += `<h1 id="${ch.heading.id}" data-ch="${k}"><span class="kicker">${kick}</span>${ch.heading.html}</h1>`;
+      const kick = ch.pre && ch.pre.length ? ch.pre.map(esc).join(' · ') : labelled ? '' : `Chapter ${k + 1}`;
+      if (ch.heading) h += `<h1 id="${ch.heading.id}" data-ch="${k}">${kick ? `<span class="kicker">${kick}</span>` : ''}${ch.heading.html}</h1>`;
       else h += `<h1 id="${ch.id}" data-ch="${k}"><span class="kicker">Opening</span>${esc(ch.title)}</h1>`;
       // Under the title: how much there is (sections, or words) and how long it takes.
       const nsec = ch.toc ? ch.toc.length : 0;
@@ -1387,10 +1388,12 @@
       return CS.books.put(rec); }).then(() => rec);
   }
   // Several files at once: ask whether they belong together. col: straight into that collection.
+  const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
   function addFiles(files, col) {
-    const list = Array.from(files || []).filter((f) => /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type))
+    const list = Array.from(files || []).filter((f) => isPdf(f) || /\.(md|markdown|txt)$/i.test(f.name) || /text\//.test(f.type))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-    if (!list.length) { toast('No .md files found'); return; }
+    if (!list.length) { toast('No text or PDF files found'); return; }
+    if (list.length === 1 && isPdf(list[0])) { previewPdf(list[0], col); return; }
     if (col) { addToCol(list, col); return; }
     if (list.length > 1) { askHowToAdd(list); return; }
     addBooks(list);
@@ -1418,7 +1421,42 @@
   let shapeFailed = false;
   const addedMsg = (msg) => { const f = shapeFailed; shapeFailed = false; return f ? msg + ', but it could not be shaped' : msg; };
   // One after another: the texts share one worker.
-  const readIn = (list) => list.reduce((p, f, i) => p.then((recs) => f.text().then((t) => ready(t, list.length > 1 ? `${i + 1} of ${list.length}` : '')).then((md) => addMarkdown(md, f.name)).then((r) => recs.concat(r))), Promise.resolve([]));
+  const readIn = (list) => list.reduce((p, f, i) => p.then((recs) => textOf(f).then((t) => ready(t, list.length > 1 ? `${i + 1} of ${list.length}` : '')).then((md) => addMarkdown(md, f.name)).then((r) => recs.concat(r))), Promise.resolve([]));
+  /* ---- PDFs: read on the device (js/pdfread.js), tidied into a book (js/pdfbook.js). One at a time shows a preview first. ---- */
+  const openPdf = (f) => { toast('Reading PDF…', '', null, 600000); return CS.pdfread.open(f, (d) => toast(`Reading PDF… ${Math.round(d * 100)}%`, '', null, 600000)); };
+  const textOf = (f) => (isPdf(f) ? openPdf(f).then((r) => CS.pdfbook.text(CS.pdfbook.build(r.pages, r))) : f.text());
+  let pdf = null; // the one being previewed: { raw, name, col, keep, book, set }
+  function previewPdf(f, col) {
+    openPdf(f).then((raw) => {
+      if (openId === 'md') { toast('Finish editing first, then add the PDF'); return; }
+      pdf = { raw, name: f.name, col, keep: new Set(), set: new Map() }; remakePdf();
+      if (openId !== 'pdf') openSheet('pdf'); else buildPdf();
+      $('toast').classList.remove('show');
+    }).catch((err) => toast('Could not add: ' + err.message, '', null, 6000));
+  }
+  function remakePdf() {
+    pdf.book = CS.pdfbook.build(pdf.raw.pages, Object.assign({ keep: pdf.keep }, pdf.raw));
+    pdf.book.sections.forEach((s) => { const k = s.page + s.title; if (pdf.set.has(k)) s.on = pdf.set.get(k); });
+  }
+  function buildPdf() {
+    const b = pdf.book, on = b.sections.filter((s) => s.on), n = on.reduce((a, s) => a + s.words, 0);
+    $('pdfTitle').textContent = b.title || pdf.name.replace(/\.pdf$/i, ''); $('pdfSub').textContent = `${plural(on.length, 'part')} · ${n.toLocaleString()} words`; $('pdfAdd').disabled = !n;
+    const row = (at, k, checked, title, note) => `<li><button role="checkbox" aria-checked="${checked}" data-${at}="${k}"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></i><span><b>${esc(title)}</b><small>${esc(note)}</small></span></button></li>`;
+    $('pdfBody').innerHTML = `<ul class="pdfl">${b.sections.map((s, i) => row('sec', i, s.on, s.title || 'Untitled', s.why ? s.why : s.words.toLocaleString() + ' words')).join('')}</ul>` +
+      (b.out.length ? `<div class="libh"><span>Left out</span></div><ul class="pdfl">${b.out.map((o, i) => row('out', i, (o.keys || [o.key]).every((k) => pdf.keep.has(k)), o.text || o.why, (o.text ? o.why + ' · ' : '') + plural(o.pages, 'page'))).join('')}</ul>` : '');
+  }
+  $('pdfBody').addEventListener('click', (e) => {
+    const t = e.target.closest('button[role=checkbox]'); if (!t) return;
+    if (t.dataset.sec != null) { const s = pdf.book.sections[+t.dataset.sec]; s.on = !s.on; pdf.set.set(s.page + s.title, s.on); }
+    else { const o = pdf.book.out[+t.dataset.out], back = t.getAttribute('aria-checked') !== 'true'; (o.keys || [o.key]).forEach((k) => pdf.keep[back ? 'add' : 'delete'](k)); remakePdf(); }
+    const sel = t.dataset.sec != null ? `[data-sec="${t.dataset.sec}"]` : `[data-out="${t.dataset.out}"]`; buildPdf(); const f = $('pdfBody').querySelector(sel); if (f) f.focus({ preventScroll: true });
+  });
+  $('pdfAdd').onclick = () => {
+    const p = pdf; if (!p) return; pdf = null; closeSheet();
+    const text = CS.pdfbook.text(p.book), file = p.name.replace(/\.pdf$/i, '');
+    ready(text).then((md) => addMarkdown(md, file)).then((r) => (p.col ? updateBook(r.id, (b) => { if (b.col !== p.col) delete b.topics; b.col = p.col; }).then(() => r) : r))
+      .then((r) => { toast(addedMsg('Added to library')); openBook(r); }).catch((err) => toast('Could not add: ' + err.message));
+  };
   function addBooks(list) {
     readIn(list)
       .then((recs) => { toast(addedMsg(`Added ${recs.length} book${recs.length === 1 ? '' : 's'}`)); closeSheet(); openBook(recs[0]); })
@@ -2720,7 +2758,7 @@
   let openId = null;
   const builders = { aa: buildAa, toc: buildToc, pins: () => { annBooks = null; buildPins(); },
     // Reading something from a collection: the Library opens at that collection if you left it there; else at the shelf.
-    lib: () => { if (!stayInCol && !(state.rec && state.rec.col === libCol)) libCol = null; stayInCol = false; buildLib(); }, search: () => runSearch(), finish: buildFinish };
+    lib: () => { if (!stayInCol && !(state.rec && state.rec.col === libCol)) libCol = null; stayInCol = false; buildLib(); }, search: () => runSearch(), finish: buildFinish, pdf: buildPdf };
   function openSheet(id) {
     if (openId === id) return closeSheet();
     // The text editor holds unsaved changes: ask first (two taps).
