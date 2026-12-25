@@ -166,6 +166,15 @@
       if (!(opt.keep && opt.keep.has('refs'))) lines.forEach((l) => { l.t = l.t.replace(/(?<=\S)\s?\[\s?[\do]{1,3}\.?\s?\]/g, ''); });
     }
     const uneven = steady(lines);
+    // in a photographed book the same numbers are misread in many ways ("!⁶!", "[¹²]", "!^!")
+    if (uneven) {
+      const D = '[⁰¹²³⁴⁵⁶⁷⁸⁹^]', re = new RegExp(`(?<=[.,;:?!”’])(?=\\S{0,5}${D})[!\\[\\]|lJ\\d⁰¹²³⁴⁵⁶⁷⁸⁹^]{1,6}(?!\\S)|(?<=[.,;?”’])[!\\[l1]{0,2}\\d{1,2}[\\]!](?!\\S)|(?<=\\S)\\s?(?:[!\\[|]\\s?l?${D}+l?\\s?[!\\]|]|[!\\[|]?(?:(?<!\\p{L})l)?${D}+(?:l(?!\\p{L}))?\\]?)`, 'gu'), has = lines.filter((l) => l.t.search(re) >= 0);
+      if (has.length > 5) {
+        let o = f.out.find((x) => x.key === 'refs'); if (!o) f.out.push(o = { key: 'refs', why: 'Note numbers in brackets', text: '', pages: 0 });
+        o.why = 'Small note numbers'; o.pages += new Set(has.map((l) => l.page)).size;
+        if (!(opt.keep && opt.keep.has('refs'))) has.forEach((l) => { l.t = l.t.replace(re, ''); });
+      }
+    }
     const hs = new Map(), lefts = new Map(), rights = new Map(), leads = new Map();
     lines.forEach((l) => tally(hs, l.h, l.t.length)); const H = mode(hs);
     const isBody = (l) => Math.abs(l.h - H) <= 0.6;

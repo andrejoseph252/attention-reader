@@ -45,7 +45,7 @@ test('a photographed book: wobbling letter sizes are evened out, numbered divisi
     for (const n of [0, 2, 3, 4]) {
       if (n) { y -= 17; items.push({ s: n + (n % 2 ? '-' : ' .'), x: 300, y, h: 10.5, w: 11, f: 'Courier' }); y -= 22; }
       for (let i = 0; i < 6; i++) line(`Line ${i} of part ${n} of the chapter on the things that were seen there by all who came and`);
-      line(`that was the end ofPeter in ${ch}.`, 200);
+      line(`that was the end ofPeter in ${ch}.${['”!7]', '!⁶!', '[1' + n + ']', '”l3]'][n % 4].replace('”', '')}`, 200);
     }
     pages.push({ w: 612, h: 792, items });
   }
